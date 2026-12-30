@@ -1,0 +1,533 @@
+"use client";
+
+import React, { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  ShieldCheck,
+  ArrowLeft,
+  ArrowRight,
+  MapPin,
+  Phone,
+  Mail,
+  Check,
+  Lock,
+} from "lucide-react";
+import { buildGoogleMapsUrl } from "@shared/whatsapp";
+import type { Group } from "@shared/types";
+import { Avatar } from "@/components/Avatar";
+import { useToast } from "@/components/ToastProvider";
+
+interface VisibilityRow {
+  viewerUserId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  role: string;
+  canViewAddress: boolean;
+  canViewPhone: boolean;
+  canViewEmail: boolean;
+}
+
+function PrivacyOnboardingContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { showToast } = useToast();
+
+  const [step, setStep] = useState<1 | 2>(1);
+  const [groupId, setGroupId] = useState<string>(searchParams.get("groupId") || "");
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  // Step 1 fields
+  const [isSharingEnabled, setIsSharingEnabled] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [addressText, setAddressText] = useState("");
+  const [emergencyNotes, setEmergencyNotes] = useState("");
+
+  // Step 2 visibility matrix
+  const [rules, setRules] = useState<VisibilityRow[]>([]);
+
+  useEffect(() => {
+    async function load() {
+      setLoading(true);
+      try {
+        const [meRes, profileRes] = await Promise.all([
+          fetch("/api/v1/auth/me", { cache: "no-store" }),
+          fetch("/api/v1/me/profile", { cache: "no-store" }),
+        ]);
+        const me = await meRes.json();
+        if (!me.authenticated) {
+          router.replace("/");
+          return;
+        }
+        setGroups(me.groups || []);
+        const resolvedGroupId = searchParams.get("groupId") || me.groups?.[0]?.id || "";
+        setGroupId(resolvedGroupId);
+
+        if (profileRes.ok) {
+          const pData = await profileRes.json();
+          const p = pData.profile;
+          setIsSharingEnabled(Boolean(p.isSharingEnabled));
+          setFullName(p.fullName || "");
+          setPhone(p.phone || "");
+          setEmail(p.email || "");
+          setAddressText(p.addressText || "");
+          setEmergencyNotes(p.emergencyNotes || "");
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
+    void load();
+  }, [router, searchParams]);
+
+  useEffect(() => {
+    if (!groupId) return;
+    fetch(`/api/v1/groups/${groupId}/my-visibility`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { rules: [] }))
+      .then((d: { rules: VisibilityRow[] }) => setRules(d.rules || []))
+      .catch(() => {});
+  }, [groupId]);
+
+  const handleSaveStep1 = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/v1/me/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          isSharingEnabled,
+          fullName: fullName.trim() || null,
+          phone: phone.trim() || null,
+          email: email.trim() || null,
+          addressText: addressText.trim() || null,
+          emergencyNotes: emergencyNotes.trim() || null,
+        }),
+      });
+      if (!res.ok) {
+        showToast("No se pudo guardar tu perfil. Revisa el formato del correo.", "error");
+        return;
+      }
+      showToast("Tus datos de contacto se guardaron de forma segura.");
+      setStep(2);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const applyPreset = (mode: "all" | "phone_only" | "none") => {
+    setRules((prev) =>
+      prev.map((r) => ({
+        ...r,
+        canViewAddress: mode === "all",
+        canViewPhone: mode === "all" || mode === "phone_only",
+        canViewEmail: mode === "all",
+      }))
+    );
+  };
+
+  const toggleRule = (
+    viewerUserId: string,
+    field: "canViewAddress" | "canViewPhone" | "canViewEmail"
+  ) => {
+    setRules((prev) =>
+      prev.map((r) =>
+        r.viewerUserId === viewerUserId ? { ...r, [field]: !r[field] } : r
+      )
+    );
+  };
+
+  const handleSaveStep2 = async () => {
+    if (!groupId) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/v1/groups/${groupId}/my-visibility`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rules: rules.map((r) => ({
+            viewerUserId: r.viewerUserId,
+            canViewAddress: r.canViewAddress,
+            canViewPhone: r.canViewPhone,
+            canViewEmail: r.canViewEmail,
+          })),
+        }),
+      });
+      if (!res.ok) {
+        showToast("No se pudieron guardar los permisos.", "error");
+        return;
+      }
+      showToast("Permisos de visibilidad actualizados en tiempo real.");
+      router.push(`/groups/${groupId}/directory`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const mapsPreviewUrl = buildGoogleMapsUrl(addressText);
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-12">
+        <div className="h-64 animate-pulse rounded-3xl bg-stone-200/70" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh bg-[#FAF8F5] px-4 py-8 md:py-12">
+      <div className="mx-auto max-w-3xl">
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <Link
+            href={groupId ? `/groups/${groupId}/directory` : "/"}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900"
+          >
+            <ArrowLeft className="h-4 w-4" /> Volver al directorio
+          </Link>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
+            <ShieldCheck className="h-4 w-4" /> Paso {step} de 2
+          </span>
+        </div>
+
+        <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
+          {/* Progress header */}
+          <div className="mb-6 grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className={`rounded-2xl border p-3.5 text-left transition ${
+                step === 1
+                  ? "border-teal-600 bg-teal-50/70"
+                  : "border-stone-200 bg-stone-50/50 hover:bg-stone-50"
+              }`}
+            >
+              <p className="text-xs font-bold text-teal-800">Paso 1</p>
+              <p className="mt-0.5 text-sm font-semibold text-stone-900">
+                Tus datos y switch maestro
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className={`rounded-2xl border p-3.5 text-left transition ${
+                step === 2
+                  ? "border-teal-600 bg-teal-50/70"
+                  : "border-stone-200 bg-stone-50/50 hover:bg-stone-50"
+              }`}
+            >
+              <p className="text-xs font-bold text-teal-800">Paso 2</p>
+              <p className="mt-0.5 text-sm font-semibold text-stone-900">
+                Quién puede ver tus datos
+              </p>
+            </button>
+          </div>
+
+          {step === 1 ? (
+            <form onSubmit={handleSaveStep1} className="space-y-5">
+              {/* Master Switch */}
+              <div className="flex items-start justify-between gap-4 rounded-2xl border border-teal-200 bg-teal-50/60 p-4">
+                <div>
+                  <label
+                    htmlFor="master-sharing-toggle"
+                    className="text-base font-bold text-stone-900"
+                  >
+                    ¿Deseas compartir tus datos de contacto con el grupo?
+                  </label>
+                  <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                    Si lo dejas apagado, nadie podrá ver tu domicilio, teléfono ni correo — incluso
+                    si ya los capturaste aquí.
+                  </p>
+                </div>
+                <button
+                  id="master-sharing-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked={isSharingEnabled}
+                  onClick={() => setIsSharingEnabled((v) => !v)}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition ${
+                    isSharingEnabled ? "bg-teal-700" : "bg-stone-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                      isSharingEnabled ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label htmlFor="profile-fullname" className="block text-sm font-medium text-stone-700">
+                    Nombre completo
+                  </label>
+                  <input
+                    id="profile-fullname"
+                    name="fullname"
+                    type="text"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Nombre y apellidos"
+                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="profile-phone" className="block text-sm font-medium text-stone-700">
+                    Teléfono de contacto
+                  </label>
+                  <input
+                    id="profile-phone"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+52 55 1234 5678"
+                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="profile-email" className="block text-sm font-medium text-stone-700">
+                    Correo electrónico
+                  </label>
+                  <input
+                    id="profile-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="nombre@correo.com"
+                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="profile-address" className="block text-sm font-medium text-stone-700">
+                      Domicilio (calle, número, colonia, ciudad)
+                    </label>
+                    {mapsPreviewUrl ? (
+                      <a
+                        href={mapsPreviewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline"
+                      >
+                        <MapPin className="h-3.5 w-3.5" /> Verificar en Google Maps
+                      </a>
+                    ) : null}
+                  </div>
+                  <textarea
+                    id="profile-address"
+                    name="address"
+                    rows={2}
+                    autoComplete="street-address"
+                    value={addressText}
+                    onChange={(e) => setAddressText(e.target.value)}
+                    placeholder="Calle, número exterior/interior, colonia y ciudad"
+                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="profile-emergency" className="block text-sm font-medium text-stone-700">
+                    Notas de cuidado o emergencia (opcional)
+                  </label>
+                  <textarea
+                    id="profile-emergency"
+                    rows={2}
+                    maxLength={300}
+                    value={emergencyNotes}
+                    onChange={(e) => setEmergencyNotes(e.target.value)}
+                    placeholder="Ej. Alergias, médico de cabecera, quién tiene llave de repuesto..."
+                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                >
+                  {saving ? "Guardando..." : "Guardar y elegir quién puede verlos"}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="space-y-5">
+              {!isSharingEnabled ? (
+                <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>
+                    Tu interruptor maestro del Paso 1 está <strong>apagado</strong>. Puedes dejar
+                    esta lista configurada ahora, pero nadie verá tus datos hasta que actives
+                    &ldquo;Compartir mis datos&rdquo;.
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-stone-900">
+                    Elige quién puede ver tus datos
+                  </h2>
+                  {groups.length > 1 ? (
+                    <div className="mt-1 flex items-center gap-2">
+                      <label htmlFor="privacy-group-select" className="text-xs text-stone-500">
+                        Grupo:
+                      </label>
+                      <select
+                        id="privacy-group-select"
+                        value={groupId}
+                        onChange={(e) => setGroupId(e.target.value)}
+                        className="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-semibold text-stone-800"
+                      >
+                        {groups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => applyPreset("all")}
+                    className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+                  >
+                    Todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset("phone_only")}
+                    className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  >
+                    Solo teléfono
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset("none")}
+                    className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  >
+                    Ninguno
+                  </button>
+                </div>
+              </div>
+
+              {rules.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
+                  Aún no hay otros miembros en este grupo. Cuando se unan, aparecerán aquí para que
+                  decidas qué compartir con cada uno.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {rules.map((r) => (
+                    <div
+                      key={r.viewerUserId}
+                      className="flex flex-col justify-between gap-3 rounded-2xl border border-stone-200 bg-stone-50/50 p-4 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Avatar name={r.displayName} size="sm" />
+                        <div>
+                          <p className="text-sm font-semibold text-stone-900">{r.displayName}</p>
+                          <p className="text-xs text-stone-500">
+                            {!r.canViewAddress && !r.canViewPhone && !r.canViewEmail
+                              ? "Verá tu ficha como «Datos privados»"
+                              : "Autorizado para ver los campos marcados"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleRule(r.viewerUserId, "canViewAddress")}
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                            r.canViewAddress
+                              ? "border-teal-600 bg-teal-700 text-white"
+                              : "border-stone-200 bg-white text-stone-600 hover:bg-stone-100"
+                          }`}
+                        >
+                          <MapPin className="h-3.5 w-3.5" /> Domicilio
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleRule(r.viewerUserId, "canViewPhone")}
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                            r.canViewPhone
+                              ? "border-teal-600 bg-teal-700 text-white"
+                              : "border-stone-200 bg-white text-stone-600 hover:bg-stone-100"
+                          }`}
+                        >
+                          <Phone className="h-3.5 w-3.5" /> Teléfono
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleRule(r.viewerUserId, "canViewEmail")}
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                            r.canViewEmail
+                              ? "border-teal-600 bg-teal-700 text-white"
+                              : "border-stone-200 bg-white text-stone-600 hover:bg-stone-100"
+                          }`}
+                        >
+                          <Mail className="h-3.5 w-3.5" /> Correo
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
+                >
+                  <ArrowLeft className="h-4 w-4" /> Paso anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveStep2()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                >
+                  <Check className="h-4 w-4" />
+                  {saving ? "Guardando..." : "Guardar permisos y ver Directorio"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function PrivacyOnboardingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-3xl px-4 py-12">
+          <div className="h-64 animate-pulse rounded-3xl bg-stone-200/70" />
+        </div>
+      }
+    >
+      <PrivacyOnboardingContent />
+    </Suspense>
+  );
+}

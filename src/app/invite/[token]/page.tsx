@@ -1,0 +1,259 @@
+"use client";
+
+import React, { use, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  HeartHandshake,
+  ShieldCheck,
+  Lock,
+  CheckCircle2,
+  AlertTriangle,
+  ArrowRight,
+} from "lucide-react";
+import type { InvitationPublicDTO, User } from "@shared/types";
+import { useToast } from "@/components/ToastProvider";
+
+export default function InviteLandingPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
+  const { token } = use(params);
+  const router = useRouter();
+  const { showToast } = useToast();
+
+  const [invitation, setInvitation] = useState<InvitationPublicDTO | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    Promise.all([
+      fetch(`/api/v1/invitations/${encodeURIComponent(token)}`, { cache: "no-store" }).then(
+        async (r) => {
+          if (!r.ok) {
+            setNotFound(true);
+            return null;
+          }
+          const d = (await r.json()) as { invitation: InvitationPublicDTO };
+          return d.invitation;
+        }
+      ),
+      fetch("/api/v1/auth/me", { cache: "no-store" }).then((r) => r.json()),
+    ]).then(([inv, me]) => {
+      if (inv) setInvitation(inv);
+      if (me?.authenticated && me.user) setCurrentUser(me.user);
+    });
+  }, [token]);
+
+  const acceptInvite = async () => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/v1/invitations/${encodeURIComponent(token)}/accept`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "No se pudo aceptar la invitación.", "error");
+        return;
+      }
+      showToast("¡Te uniste al grupo! Ahora configura tu privacidad.");
+      router.push(data.redirectTo);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRegisterAndAccept = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setSubmitting(true);
+    try {
+      const loginRes = await fetch("/api/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          displayName: displayName.trim() || undefined,
+          phone: phone.trim() || undefined,
+          inviteToken: token,
+        }),
+      });
+      if (!loginRes.ok) {
+        showToast("Revisa tus datos de acceso.", "error");
+        return;
+      }
+      await acceptInvite();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#FAF8F5] px-4 py-10">
+      <div className="w-full max-w-lg rounded-3xl border border-stone-200 bg-white p-7 shadow-md sm:p-9">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-white">
+            <HeartHandshake className="h-5 w-5" />
+          </div>
+          <span className="text-lg font-bold text-stone-900">CercaDeTi</span>
+        </div>
+
+        {notFound ? (
+          <div className="mt-6 space-y-4">
+            <div className="flex items-center gap-2 text-rose-700">
+              <AlertTriangle className="h-5 w-5" />
+              <h1 className="text-xl font-bold">Invitación no encontrada</h1>
+            </div>
+            <p className="text-sm text-stone-600">
+              El enlace que abriste no existe o fue escrito de forma incompleta. Pide un nuevo enlace
+              por WhatsApp a quien administra el grupo.
+            </p>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white"
+            >
+              Volver al inicio
+            </Link>
+          </div>
+        ) : !invitation ? (
+          <div className="mt-8 space-y-3">
+            <div className="h-6 w-2/3 animate-pulse rounded bg-stone-200" />
+            <div className="h-4 w-full animate-pulse rounded bg-stone-100" />
+            <div className="h-24 w-full animate-pulse rounded-2xl bg-stone-100" />
+          </div>
+        ) : invitation.isExpired ? (
+          <div className="mt-6 space-y-4">
+            <div className="flex items-center gap-2 text-amber-700">
+              <AlertTriangle className="h-5 w-5" />
+              <h1 className="text-xl font-bold">Esta invitación ha expirado</h1>
+            </div>
+            <p className="text-sm text-stone-600">
+              La invitación a <strong>{invitation.groupName}</strong> ya venció por seguridad.
+              Pídele a <strong>{invitation.inviterFirstName}</strong> un nuevo enlace por WhatsApp.
+            </p>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white"
+            >
+              Ir al inicio
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-6">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
+                Invitación privada de {invitation.inviterFirstName}
+              </span>
+              <h1 className="mt-3 text-2xl font-bold tracking-tight text-stone-900">
+                Te invitaron a unirte a &ldquo;{invitation.groupName}&rdquo;
+              </h1>
+              {invitation.groupDescription ? (
+                <p className="mt-2 text-sm text-stone-600">{invitation.groupDescription}</p>
+              ) : null}
+            </div>
+
+            {/* Transparent privacy promise */}
+            <div className="space-y-2.5 rounded-2xl border border-teal-200/70 bg-teal-50/60 p-4 text-sm text-teal-950">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
+                <div>
+                  <p className="font-semibold">Compartir tus datos es 100% opcional</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-teal-900/80">
+                    Al entrar, tus datos empiezan <strong>privados por defecto</strong>. Tú decides
+                    si los compartes y exactamente qué miembros pueden ver tu domicilio, teléfono o
+                    correo.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+                <p className="text-xs text-teal-900/80">
+                  Puedes revocar permisos o pausar tu información en cualquier momento sin avisos ni
+                  fricción social.
+                </p>
+              </div>
+            </div>
+
+            {currentUser ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-700">
+                  <CheckCircle2 className="h-4 w-4 text-teal-700" />
+                  Sesión activa como <strong>{currentUser.display_name}</strong> ({currentUser.email})
+                </div>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void acceptInvite()}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                >
+                  {submitting ? "Uniéndote..." : "Aceptar invitación y configurar mi privacidad"}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleRegisterAndAccept} className="space-y-3.5">
+                <div>
+                  <label htmlFor="invite-name" className="block text-xs font-medium text-stone-700">
+                    Tu nombre
+                  </label>
+                  <input
+                    id="invite-name"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Ej. Lucía Morales"
+                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="invite-email" className="block text-xs font-medium text-stone-700">
+                    Tu correo electrónico
+                  </label>
+                  <input
+                    id="invite-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="lucia@ejemplo.com"
+                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="invite-phone" className="block text-xs font-medium text-stone-700">
+                    Teléfono (opcional)
+                  </label>
+                  <input
+                    id="invite-phone"
+                    type="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+52 55 1234 5678"
+                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                >
+                  {submitting ? "Creando acceso..." : "Unirme al grupo y elegir mi privacidad"}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

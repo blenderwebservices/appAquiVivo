@@ -1,0 +1,138 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import os from "node:os";
+import path from "node:path";
+import { resetDbForTests } from "@/lib/db";
+import { seedDatabaseIfEmpty } from "@/lib/seed";
+import {
+  canUserAccessPhoto,
+  castAgreementVote,
+  getProtectedDirectory,
+  getProtectedPhotos,
+  getVisibleAgreements,
+} from "@/lib/privacy";
+import { createSignedPhotoUrl, verifySignedPhotoParams } from "@/lib/signed-urls";
+import { buildWhatsAppInviteUrl } from "@shared/whatsapp";
+
+describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
+  beforeEach(() => {
+    const db = new DatabaseSync(":memory:");
+    resetDbForTests(db);
+    seedDatabaseIfEmpty(db, path.join(os.tmpdir(), "cercadeti-test-uploads"));
+  });
+
+  it("enforces granular directory allowlist with zero social friction", () => {
+    // Elena IS authorized by Carlos (full contact)
+    const elenaView = getProtectedDirectory("grp_familia", "usr_elena");
+    const carlosForElena = elenaView.find((m) => m.userId === "usr_carlos");
+    expect(carlosForElena?.isPrivate).toBe(false);
+    expect(carlosForElena?.contact?.addressText).toContain("Álvaro Obregón");
+    expect(carlosForElena?.contact?.phone).toBe("+52 55 2345 6789");
+
+    // Sofía has partial visibility on Carlos (phone + email, NO address)
+    const sofiaView = getProtectedDirectory("grp_familia", "usr_sofia");
+    const carlosForSofia = sofiaView.find((m) => m.userId === "usr_carlos");
+    expect(carlosForSofia?.isPrivate).toBe(false);
+    expect(carlosForSofia?.contact?.phone).toBe("+52 55 2345 6789");
+    expect(carlosForSofia?.contact?.addressText).toBeNull();
+
+    // Mateo is NOT on Carlos's allowlist AND Mateo has sharing disabled
+    const mateoView = getProtectedDirectory("grp_familia", "usr_mateo");
+    const carlosForMateo = mateoView.find((m) => m.userId === "usr_carlos");
+    expect(carlosForMateo?.isPrivate).toBe(true);
+    expect(carlosForMateo?.contact).toBeNull();
+
+    // Nobody sees Mateo's private data because is_sharing_enabled = 0
+    const mateoForElena = elenaView.find((m) => m.userId === "usr_mateo");
+    expect(mateoForElena?.isPrivate).toBe(true);
+    expect(mateoForElena?.contact).toBeNull();
+  });
+
+  it("enforces selective photo denylist (photo_blocks) and signed URL verification", () => {
+    // Elena (uploader) sees pho_2 and its blockedCount = 1
+    const elenaPhotos = getProtectedPhotos("grp_familia", "usr_elena");
+    const surprisePhoto = elenaPhotos.find((p) => p.id === "pho_2");
+    expect(surprisePhoto).toBeDefined();
+    expect(surprisePhoto?.blockedCount).toBe(1);
+    expect(surprisePhoto?.blockedUserIds).toEqual(["usr_carlos"]);
+
+    // Carlos (blocked on pho_2) MUST NOT receive pho_2 in list AND MUST fail direct access check
+    const carlosPhotos = getProtectedPhotos("grp_familia", "usr_carlos");
+    expect(carlosPhotos.find((p) => p.id === "pho_2")).toBeUndefined();
+    expect(canUserAccessPhoto("pho_2", "usr_carlos").allowed).toBe(false);
+
+    // Non-owner Sofía sees pho_2 but NEVER sees blockedUserIds metadata
+    const sofiaPhotos = getProtectedPhotos("grp_familia", "usr_sofia");
+    const surpriseForSofia = sofiaPhotos.find((p) => p.id === "pho_2");
+    expect(surpriseForSofia).toBeDefined();
+    expect(surpriseForSofia?.blockedUserIds).toBeUndefined();
+
+    // Signed URL binds viewerUserId and rejects tampering
+    const signed = createSignedPhotoUrl({ photoId: "pho_2", viewerUserId: "usr_elena" });
+    const parsedUrl = new URL(`http://localhost${signed}`);
+    const uid = parsedUrl.searchParams.get("uid")!;
+    const exp = Number(parsedUrl.searchParams.get("exp"));
+    const sig = parsedUrl.searchParams.get("sig")!;
+    expect(verifySignedPhotoParams({ photoId: "pho_2", viewerUserId: uid, exp, sig })).toBe(true);
+    expect(
+      verifySignedPhotoParams({ photoId: "pho_2", viewerUserId: "usr_carlos", exp, sig })
+    ).toBe(false);
+  });
+
+  it("publishes agreement only upon 100% participant consensus and blocks outsiders", () => {
+    // agr_2 is pending_consent between Elena (approved) and Carlos (pending)
+    // Mateo is NOT a participant so Mateo must NOT see agr_2 before publication
+    const mateoAgreementsBefore = getVisibleAgreements("grp_familia", "usr_mateo");
+    expect(mateoAgreementsBefore.find((a) => a.id === "agr_2")).toBeUndefined();
+
+    // Outsider Mateo trying to vote gets 403
+    const outsiderVote = castAgreementVote({
+      agreementId: "agr_2",
+      userId: "usr_mateo",
+      decision: "approved",
+    });
+    expect(outsiderVote.ok).toBe(false);
+    expect(outsiderVote.statusCode).toBe(403);
+
+    // Carlos approves -> reaches 100% consensus -> status becomes published -> visible to Mateo!
+    const carlosVote = castAgreementVote({
+      agreementId: "agr_2",
+      userId: "usr_carlos",
+      decision: "approved",
+    });
+    expect(carlosVote.ok).toBe(true);
+    expect(carlosVote.agreementStatus).toBe("published");
+
+    const mateoAgreementsAfter = getVisibleAgreements("grp_familia", "usr_mateo");
+    const publishedAgr2 = mateoAgreementsAfter.find((a) => a.id === "agr_2");
+    expect(publishedAgr2?.status).toBe("published");
+  });
+
+  it("keeps rejected agreements permanently private and never publishes them", () => {
+    // Elena rejects agr_3 (proposed by Sofía)
+    const vote = castAgreementVote({
+      agreementId: "agr_3",
+      userId: "usr_elena",
+      decision: "rejected",
+    });
+    expect(vote.ok).toBe(true);
+    expect(vote.agreementStatus).toBe("rejected");
+
+    // Carlos (non-participant) must NEVER see rejected agr_3
+    const carlosAgreements = getVisibleAgreements("grp_familia", "usr_carlos");
+    expect(carlosAgreements.find((a) => a.id === "agr_3")).toBeUndefined();
+  });
+
+  it("formats WhatsApp invite deep-link safely", () => {
+    const url = buildWhatsAppInviteUrl({
+      phone: "+52 55 7711-8822",
+      groupName: "Familia Morales",
+      inviterName: "Elena",
+      inviteUrl: "http://localhost:3000/invite/abc123",
+      targetName: "Lucía",
+    });
+    expect(url.startsWith("https://wa.me/525577118822?text=")).toBe(true);
+    expect(decodeURIComponent(url)).toContain("100% opcional");
+    expect(decodeURIComponent(url)).toContain("http://localhost:3000/invite/abc123");
+  });
+});

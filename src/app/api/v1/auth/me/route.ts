@@ -1,0 +1,44 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionUser, listDemoUsers } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+
+export async function GET(request: NextRequest) {
+  const user = await getSessionUser(request);
+  const demoUsers = listDemoUsers();
+
+  if (!user) {
+    return NextResponse.json({
+      authenticated: false,
+      user: null,
+      groups: [],
+      demoUsers,
+    });
+  }
+
+  const db = getDb();
+  const groups = db
+    .prepare(
+      `
+      SELECT
+        g.id,
+        g.name,
+        g.description,
+        g.created_by,
+        g.created_at,
+        gm.role,
+        (SELECT COUNT(*) FROM group_members gm2 WHERE gm2.group_id = g.id) AS member_count
+      FROM groups g
+      JOIN group_members gm ON gm.group_id = g.id
+      WHERE gm.user_id = ?
+      ORDER BY g.created_at ASC
+      `
+    )
+    .all(user.id);
+
+  return NextResponse.json({
+    authenticated: true,
+    user,
+    groups,
+    demoUsers,
+  });
+}
