@@ -13,6 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { InvitationDTO } from "@shared/types";
+import { HelpBadge } from "@/components/HelpBadge";
 import { useToast } from "@/components/ToastProvider";
 
 export default function InvitesPage({
@@ -98,9 +99,15 @@ export default function InvitesPage({
         onSubmit={handleCreateInvite}
         className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
       >
-        <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
-          <UserPlus className="h-5 w-5 text-teal-700" /> Crear nueva invitación
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
+            <UserPlus className="h-5 w-5 text-teal-700" /> Crear nueva invitación
+          </h2>
+          <HelpBadge
+            title="Invitaciones por WhatsApp"
+            description="Genera un enlace único válido por 7 días sin exponer datos en la URL. Al abrirlo, la persona podrá unirse al grupo y configurar su privacidad."
+          />
+        </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-12">
           <div className="sm:col-span-5">
             <label htmlFor="inv-name" className="block text-xs font-medium text-stone-700">

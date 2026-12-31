@@ -122,6 +122,14 @@ export const authResetPasswordSchema = z.object({
     .max(128, "Contraseña demasiado larga"),
 });
 
+export const authChangePasswordSchema = z.object({
+  currentPassword: z.string().max(128).optional().nullable().or(z.literal("")),
+  newPassword: z
+    .string()
+    .min(8, "La nueva contraseña debe tener al menos 8 caracteres")
+    .max(128, "Contraseña demasiado larga"),
+});
+
 export const adminImpersonateSchema = z.object({
   userId: z.string().min(1),
 });

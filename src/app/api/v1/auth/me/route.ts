@@ -20,6 +20,10 @@ export async function GET(request: NextRequest) {
   const demoUsers = isDemoUser ? listDemoUsers() : [];
 
   const db = getDb();
+  const pwdRow = db
+    .prepare("SELECT password_hash IS NOT NULL AS has_password FROM users WHERE id = ?")
+    .get(user.id) as { has_password: number } | undefined;
+
   const groups = db
     .prepare(
       `
@@ -43,6 +47,8 @@ export async function GET(request: NextRequest) {
     authenticated: true,
     user,
     impersonatedBy,
+    hasPassword: Boolean(pwdRow?.has_password),
+    isDemoUser,
     groups,
     demoUsers,
   });

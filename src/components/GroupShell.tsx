@@ -14,6 +14,7 @@ import {
   ChevronDown,
   LogOut,
   Plus,
+  HelpCircle,
 } from "lucide-react";
 import type { Group, User, AgreementDTO } from "@shared/types";
 import { Avatar } from "./Avatar";
@@ -266,6 +267,21 @@ export function GroupShell({
               <ShieldCheck className="h-5 w-5 text-teal-700" />
               Configurar mi privacidad
             </Link>
+            <Link
+              href={`/groups/${groupId}/help`}
+              className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                pathname.startsWith(`/groups/${groupId}/help`)
+                  ? "bg-teal-50 text-teal-800 shadow-xs ring-1 ring-teal-200/70"
+                  : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900"
+              }`}
+            >
+              <HelpCircle
+                className={`h-5 w-5 ${
+                  pathname.startsWith(`/groups/${groupId}/help`) ? "text-teal-700" : "text-stone-400"
+                }`}
+              />
+              Ayuda
+            </Link>
             {session?.user?.is_superadmin ? (
               <Link
                 href="/admin"
@@ -396,6 +412,14 @@ export function GroupShell({
             >
               <ShieldCheck className="h-5 w-5" />
             </Link>
+            <Link
+              href={`/groups/${groupId}/help`}
+              aria-label="Ayuda"
+              title="Ayuda"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+            >
+              <HelpCircle className="h-4 w-4" />
+            </Link>
             <button
               type="button"
               onClick={handleLogout}
@@ -411,6 +435,25 @@ export function GroupShell({
         <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8">
           {children}
         </main>
+
+        <footer className="border-t border-stone-200/80 bg-white/70 px-4 py-4 text-xs text-stone-500 md:px-8">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong className="font-semibold text-stone-700">CercaDeTi</strong> · Cuidado mutuo privado
+            </span>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link href="/terms" className="font-medium text-teal-700 hover:underline">
+                Términos y Condiciones
+              </Link>
+              <Link href="/privacy" className="font-medium text-teal-700 hover:underline">
+                Política de Privacidad
+              </Link>
+              <Link href={`/groups/${groupId}/help`} className="font-medium text-stone-600 hover:text-stone-900 hover:underline">
+                Ayuda
+              </Link>
+            </div>
+          </div>
+        </footer>
       </div>
 
       {/* Mobile Bottom Navigation */}

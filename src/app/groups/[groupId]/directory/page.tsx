@@ -16,6 +16,7 @@ import {
 import type { DirectoryMemberDTO } from "@shared/types";
 import { buildGoogleMapsUrl, sanitizePhoneForWhatsApp } from "@shared/whatsapp";
 import { Avatar } from "@/components/Avatar";
+import { HelpBadge } from "@/components/HelpBadge";
 
 export default function DirectoryPage({
   params,
@@ -71,7 +72,13 @@ export default function DirectoryPage({
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-stone-900">Directorio Protegido</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-stone-900">Directorio Protegido</h1>
+            <HelpBadge
+              title="Directorio Protegido"
+              description="Aquí ves a los miembros de tu grupo. Solo aparecen teléfono, correo o domicilio si esa persona activó su permiso para ti; de lo contrario verás «Datos privados»."
+            />
+          </div>
           <p className="mt-1 text-sm text-stone-600">
             Solo ves los datos que cada miembro eligió compartir contigo.
           </p>

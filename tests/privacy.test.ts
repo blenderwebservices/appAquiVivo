@@ -17,6 +17,8 @@ import { listDemoUsers, signJwt, verifyJwt } from "@/lib/auth";
 import { hashPassword, verifyPassword, generateOpaqueToken, hashToken } from "@/lib/passwords";
 import { getDb } from "@/lib/db";
 import { buildWhatsAppInviteUrl } from "@shared/whatsapp";
+import { NextRequest } from "next/server";
+import { POST as changePasswordPost } from "@/app/api/v1/auth/change-password/route";
 
 describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
   beforeEach(() => {
@@ -209,5 +211,76 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
     const decoded = verifyJwt(token);
     expect(decoded?.sub).toBe("usr_elena");
     expect(decoded?.impersonatedBy).toBe("usr_superadmin");
+  });
+
+  it("allows authenticated users to set or change their password and rejects wrong current password or demo accounts", async () => {
+    const db = getDb();
+    db.prepare(
+      "INSERT INTO users (id, auth_provider_id, display_name, email, password_hash, email_verified) VALUES (?, ?, ?, ?, ?, 1)"
+    ).run("usr_pwd_test", "password:pwd@ejemplo.mx", "Usuario Clave", "pwd@ejemplo.mx", null);
+
+    const token = signJwt("usr_pwd_test", "pwd@ejemplo.mx");
+
+    // 1. User without password can set initial password without currentPassword
+    const setRes = await changePasswordPost(
+      new NextRequest("http://localhost:3000/api/v1/auth/change-password", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ currentPassword: "", newPassword: "NuevaClave2026!" }),
+      })
+    );
+    expect(setRes.status).toBe(200);
+    const afterSet = db
+      .prepare("SELECT password_hash FROM users WHERE id = ?")
+      .get("usr_pwd_test") as { password_hash: string | null };
+    expect(verifyPassword("NuevaClave2026!", afterSet.password_hash)).toBe(true);
+
+    // 2. Wrong currentPassword is rejected
+    const wrongRes = await changePasswordPost(
+      new NextRequest("http://localhost:3000/api/v1/auth/change-password", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ currentPassword: "Incorrecta", newPassword: "OtraClave2026!" }),
+      })
+    );
+    expect(wrongRes.status).toBe(400);
+
+    // 3. Valid currentPassword updates password
+    const changeRes = await changePasswordPost(
+      new NextRequest("http://localhost:3000/api/v1/auth/change-password", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ currentPassword: "NuevaClave2026!", newPassword: "OtraClave2026!" }),
+      })
+    );
+    expect(changeRes.status).toBe(200);
+    const afterChange = db
+      .prepare("SELECT password_hash FROM users WHERE id = ?")
+      .get("usr_pwd_test") as { password_hash: string | null };
+    expect(verifyPassword("OtraClave2026!", afterChange.password_hash)).toBe(true);
+    expect(verifyPassword("NuevaClave2026!", afterChange.password_hash)).toBe(false);
+
+    // 4. Demo account is rejected
+    const demoToken = signJwt("usr_elena", "elena@cercadeti.app");
+    const demoRes = await changePasswordPost(
+      new NextRequest("http://localhost:3000/api/v1/auth/change-password", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${demoToken}`,
+        },
+        body: JSON.stringify({ currentPassword: "", newPassword: "DemoPassword2026!" }),
+      })
+    );
+    expect(demoRes.status).toBe(403);
   });
 });

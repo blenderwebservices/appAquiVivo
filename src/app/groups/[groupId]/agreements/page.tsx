@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { AgreementDTO } from "@shared/types";
 import { Avatar } from "@/components/Avatar";
+import { HelpBadge } from "@/components/HelpBadge";
 import { useToast } from "@/components/ToastProvider";
 
 export default function AgreementsPage({
@@ -84,7 +85,13 @@ export default function AgreementsPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-stone-900">Muro de Acuerdos</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight text-stone-900">Muro de Acuerdos</h1>
+          <HelpBadge
+            title="Acuerdos por consenso"
+            description="Propón acuerdos desde Mensajes. Permanecen en «Pendientes» hasta que el 100% de los involucrados los apruebe; si alguien rechaza, nunca se publican."
+          />
+        </div>
         <p className="mt-1 text-sm text-stone-600">
           Los acuerdos derivados de chats y llamadas solo aparecen en el Muro Común cuando todos los
           participantes involucrados otorgan su aprobación explícita.

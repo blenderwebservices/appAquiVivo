@@ -3,7 +3,7 @@ import { ArrowLeft, HeartHandshake, ShieldCheck, Lock, EyeOff, Handshake } from 
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-dvh bg-[#FAF8F5]">
+    <div className="flex min-h-dvh flex-col bg-[#FAF8F5]">
       <header className="border-b border-stone-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-4 md:px-8">
           <Link href="/" className="flex items-center gap-2.5">
@@ -21,7 +21,7 @@ export default function PrivacyPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-10 md:px-8">
+      <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 px-4 py-10 md:px-8">
         <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs sm:p-8">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
             <ShieldCheck className="h-3.5 w-3.5" /> Aviso de Privacidad y Principios Zero-Trust
@@ -96,6 +96,22 @@ export default function PrivacyPage() {
           </section>
         </div>
       </main>
+
+      <footer className="border-t border-stone-200/80 bg-white/80">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-stone-500 md:px-8">
+          <p>
+            <strong className="font-semibold text-stone-700">CercaDeTi</strong> · Cuidado mutuo privado.
+          </p>
+          <div className="flex items-center gap-4">
+            <Link href="/terms" className="font-semibold text-teal-700 hover:underline">
+              Términos y Condiciones
+            </Link>
+            <Link href="/privacy" className="font-semibold text-teal-700 hover:underline">
+              Política de Privacidad
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

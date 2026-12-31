@@ -12,10 +12,12 @@ import {
   Mail,
   Check,
   Lock,
+  KeyRound,
 } from "lucide-react";
 import { buildGoogleMapsUrl } from "@shared/whatsapp";
 import type { Group } from "@shared/types";
 import { Avatar } from "@/components/Avatar";
+import { HelpBadge } from "@/components/HelpBadge";
 import { useToast } from "@/components/ToastProvider";
 
 interface VisibilityRow {
@@ -50,6 +52,15 @@ function PrivacyOnboardingContent() {
   // Step 2 visibility matrix
   const [rules, setRules] = useState<VisibilityRow[]>([]);
 
+  // Password change state
+  const [hasPassword, setHasPassword] = useState(true);
+  const [isDemoUser, setIsDemoUser] = useState(false);
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+
   useEffect(() => {
     async function load() {
       setLoading(true);
@@ -64,6 +75,8 @@ function PrivacyOnboardingContent() {
           return;
         }
         setGroups(me.groups || []);
+        setHasPassword(Boolean(me.hasPassword));
+        setIsDemoUser(Boolean(me.isDemoUser));
         const resolvedGroupId = searchParams.get("groupId") || me.groups?.[0]?.id || "";
         setGroupId(resolvedGroupId);
 
@@ -168,6 +181,44 @@ function PrivacyOnboardingContent() {
     }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      showToast("La nueva contraseña debe tener al menos 8 caracteres.", "error");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showToast("Las nuevas contraseñas no coinciden.", "error");
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      const res = await fetch("/api/v1/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: hasPassword ? currentPassword : "",
+          newPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "No se pudo actualizar la contraseña.", "error");
+        return;
+      }
+      showToast(data.message || "Tu contraseña ha sido actualizada.");
+      setHasPassword(true);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowPasswordForm(false);
+    } catch {
+      showToast("Ocurrió un error al actualizar la contraseña.", "error");
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
   const mapsPreviewUrl = buildGoogleMapsUrl(addressText);
 
   if (loading) {
@@ -231,12 +282,18 @@ function PrivacyOnboardingContent() {
               {/* Master Switch */}
               <div className="flex items-start justify-between gap-4 rounded-2xl border border-teal-200 bg-teal-50/60 p-4">
                 <div>
-                  <label
-                    htmlFor="master-sharing-toggle"
-                    className="text-base font-bold text-stone-900"
-                  >
-                    ¿Deseas compartir tus datos de contacto con el grupo?
-                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      htmlFor="master-sharing-toggle"
+                      className="text-base font-bold text-stone-900"
+                    >
+                      ¿Deseas compartir tus datos de contacto con el grupo?
+                    </label>
+                    <HelpBadge
+                      title="Interruptor maestro"
+                      description="Actívalo cuando quieras que las personas que autorices en el Paso 2 puedan ver tus datos. Si lo apagas, nadie podrá verlos, aunque los hayas guardado."
+                    />
+                  </div>
                   <p className="mt-1 text-xs leading-relaxed text-stone-600">
                     Si lo dejas apagado, nadie podrá ver tu domicilio, teléfono ni correo — incluso
                     si ya los capturaste aquí.
@@ -310,10 +367,16 @@ function PrivacyOnboardingContent() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="profile-address" className="block text-sm font-medium text-stone-700">
-                      Domicilio (calle, número, colonia, ciudad)
-                    </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <label htmlFor="profile-address" className="block text-sm font-medium text-stone-700">
+                        Domicilio (calle, número, colonia, ciudad)
+                      </label>
+                      <HelpBadge
+                        title="Domicilio"
+                        description="Solo lo verán las personas a las que les marques «Domicilio» en el Paso 2. Sirve para emergencias o visitas y genera un enlace a Google Maps."
+                      />
+                    </div>
                     {mapsPreviewUrl ? (
                       <a
                         href={mapsPreviewUrl}
@@ -338,9 +401,15 @@ function PrivacyOnboardingContent() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label htmlFor="profile-emergency" className="block text-sm font-medium text-stone-700">
-                    Notas de cuidado o emergencia (opcional)
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="profile-emergency" className="block text-sm font-medium text-stone-700">
+                      Notas de cuidado o emergencia (opcional)
+                    </label>
+                    <HelpBadge
+                      title="Notas de cuidado"
+                      description="Información útil en caso de urgencia (alergias, médico de cabecera o quién tiene llaves). Se muestra únicamente a quien autorices ver tus datos."
+                    />
+                  </div>
                   <textarea
                     id="profile-emergency"
                     rows={2}
@@ -379,9 +448,15 @@ function PrivacyOnboardingContent() {
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-bold text-stone-900">
-                    Elige quién puede ver tus datos
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-bold text-stone-900">
+                      Elige quién puede ver tus datos
+                    </h2>
+                    <HelpBadge
+                      title="Permisos por persona"
+                      description="Activa solo los botones (Domicilio, Teléfono, Correo) que deseas compartir con cada miembro. Si no marcas ninguno, esa persona verá tu ficha como «Datos privados»."
+                    />
+                  </div>
                   {groups.length > 1 ? (
                     <div className="mt-1 flex items-center gap-2">
                       <label htmlFor="privacy-group-select" className="text-xs text-stone-500">
@@ -512,6 +587,147 @@ function PrivacyOnboardingContent() {
               </div>
             </div>
           )}
+        </div>
+
+        {/* Account Security / Password Change */}
+        <div className="mt-6 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
+                <KeyRound className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-bold text-stone-900">
+                    Seguridad de tu cuenta
+                  </h2>
+                  <HelpBadge
+                    title="Contraseña de acceso"
+                    description="Te permite proteger tu cuenta con una clave personal de al menos 8 caracteres. Si aún no creaste una, puedes definirla aquí."
+                  />
+                </div>
+                <p className="mt-0.5 text-xs text-stone-600">
+                  {isDemoUser
+                    ? "Las cuentas de demostración no utilizan contraseña."
+                    : hasPassword
+                      ? "Cambia tu contraseña de acceso cuando lo necesites."
+                      : "Aún no tienes una contraseña configurada. Puedes crear una aquí."}
+                </p>
+              </div>
+            </div>
+
+            {!isDemoUser ? (
+              <button
+                type="button"
+                onClick={() => setShowPasswordForm((prev) => !prev)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-semibold text-stone-800 transition hover:bg-stone-100"
+              >
+                <Lock className="h-4 w-4 text-teal-700" />
+                {showPasswordForm
+                  ? "Cerrar"
+                  : hasPassword
+                    ? "Cambiar contraseña"
+                    : "Crear contraseña"}
+              </button>
+            ) : null}
+          </div>
+
+          {!isDemoUser && showPasswordForm ? (
+            <form onSubmit={handleChangePassword} className="mt-5 space-y-4 border-t border-stone-100 pt-5">
+              {hasPassword ? (
+                <div>
+                  <label
+                    htmlFor="privacy-current-password"
+                    className="block text-sm font-medium text-stone-700"
+                  >
+                    Contraseña actual
+                  </label>
+                  <input
+                    id="privacy-current-password"
+                    name="currentPassword"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Ingresa tu contraseña actual"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+              ) : null}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="privacy-new-password"
+                    className="block text-sm font-medium text-stone-700"
+                  >
+                    Nueva contraseña
+                  </label>
+                  <input
+                    id="privacy-new-password"
+                    name="newPassword"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Mínimo 8 caracteres"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="privacy-confirm-password"
+                    className="block text-sm font-medium text-stone-700"
+                  >
+                    Confirmar nueva contraseña
+                  </label>
+                  <input
+                    id="privacy-confirm-password"
+                    name="confirmPassword"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Repite tu nueva contraseña"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPasswordForm(false);
+                    setCurrentPassword("");
+                    setNewPassword("");
+                    setConfirmPassword("");
+                  }}
+                  className="min-h-[44px] rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={changingPassword}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                >
+                  <Check className="h-4 w-4" />
+                  {changingPassword
+                    ? "Actualizando..."
+                    : hasPassword
+                      ? "Actualizar contraseña"
+                      : "Guardar contraseña"}
+                </button>
+              </div>
+            </form>
+          ) : null}
         </div>
       </div>
     </div>

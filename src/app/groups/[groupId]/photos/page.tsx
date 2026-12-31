@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { DirectoryMemberDTO, PhotoDTO } from "@shared/types";
 import { Avatar } from "@/components/Avatar";
+import { HelpBadge } from "@/components/HelpBadge";
 import { ModalDialog } from "@/components/ModalDialog";
 import { useToast } from "@/components/ToastProvider";
 
@@ -221,7 +222,13 @@ export default function PhotosPage({
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-stone-900">Fotos del Grupo</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-stone-900">Fotos del Grupo</h1>
+            <HelpBadge
+              title="Fotos privadas"
+              description="Al subir una foto se eliminan automáticamente los datos GPS/EXIF en tu dispositivo. Además puedes ocultar la foto a personas específicas del grupo."
+            />
+          </div>
           <p className="mt-1 text-sm text-stone-600">
             Almacenamiento privado con URLs firmadas temporales y bloqueo selectivo por persona.
           </p>

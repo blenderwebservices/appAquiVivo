@@ -637,8 +637,11 @@ export default function HomePage() {
             Zero-Trust para familias y grupos cercanos.
           </p>
           <div className="flex flex-wrap items-center gap-4">
+            <Link href="/terms" className="font-semibold text-teal-700 hover:underline">
+              Términos y Condiciones
+            </Link>
             <Link href="/privacy" className="font-semibold text-teal-700 hover:underline">
-              Aviso de Privacidad
+              Política de Privacidad
             </Link>
             <Link
               href="/invite/familia-morales-lucia-demo"
