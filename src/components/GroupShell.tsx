@@ -172,7 +172,7 @@ export function GroupShell({
   ];
 
   return (
-    <div className="min-h-dvh bg-[#FAF8F5] pb-20 md:flex md:pb-0">
+    <div className="min-h-dvh overflow-x-hidden bg-[#FAF8F5] pb-20 md:flex md:pb-0">
       {/* Desktop Sidebar */}
       <aside className="hidden w-72 shrink-0 flex-col border-r border-stone-200/80 bg-white md:flex">
         <div className="flex items-center gap-2.5 border-b border-stone-100 px-5 py-4">
@@ -285,27 +285,29 @@ export function GroupShell({
                 </button>
               </div>
 
-              <div className="mt-3">
-                <label
-                  htmlFor="demo-user-switcher-desktop"
-                  className="block text-[11px] font-semibold text-stone-500"
-                >
-                  Probar privacidad como otro miembro:
-                </label>
-                <select
-                  id="demo-user-switcher-desktop"
-                  disabled={switchingUser}
-                  value={session.user.id}
-                  onChange={(e) => void handleSwitchDemoUser(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 outline-none focus:border-teal-600"
-                >
-                  {session.demoUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.display_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {session.demoUsers.length > 0 ? (
+                <div className="mt-3">
+                  <label
+                    htmlFor="demo-user-switcher-desktop"
+                    className="block text-[11px] font-semibold text-stone-500"
+                  >
+                    Probar privacidad como otro miembro:
+                  </label>
+                  <select
+                    id="demo-user-switcher-desktop"
+                    disabled={switchingUser}
+                    value={session.user.id}
+                    onChange={(e) => void handleSwitchDemoUser(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 outline-none focus:border-teal-600"
+                  >
+                    {session.demoUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.display_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -329,14 +331,14 @@ export function GroupShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {session?.user ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {session?.user && session.demoUsers.length > 0 ? (
               <select
                 aria-label="Cambiar usuario demo"
                 disabled={switchingUser}
                 value={session.user.id}
                 onChange={(e) => void handleSwitchDemoUser(e.target.value)}
-                className="max-w-32 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-xs font-medium text-stone-700"
+                className="max-w-28 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-xs font-medium text-stone-700"
               >
                 {session.demoUsers.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -345,6 +347,15 @@ export function GroupShell({
                 ))}
               </select>
             ) : null}
+            <button
+              type="button"
+              onClick={() => setCreateGroupOpen(true)}
+              aria-label="Crear nuevo grupo"
+              title="Crear nuevo grupo"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
             <Link
               href={`/onboarding/privacy?groupId=${groupId}`}
               aria-label="Configurar mi privacidad"
@@ -352,10 +363,19 @@ export function GroupShell({
             >
               <ShieldCheck className="h-5 w-5" />
             </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Cerrar sesión"
+              title="Cerrar sesión"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8">
+        <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8">
           {children}
         </main>
       </div>

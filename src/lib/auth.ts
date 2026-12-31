@@ -82,7 +82,9 @@ export function getUserById(userId: string): User | null {
 export function listDemoUsers(): User[] {
   const db = getDb();
   return db
-    .prepare("SELECT id, auth_provider_id, display_name, email, phone, avatar_url, created_at FROM users ORDER BY created_at ASC, display_name ASC")
+    .prepare(
+      "SELECT id, auth_provider_id, display_name, email, phone, avatar_url, created_at FROM users WHERE auth_provider_id LIKE 'demo:%' ORDER BY created_at ASC, display_name ASC"
+    )
     .all() as unknown as User[];
 }
 

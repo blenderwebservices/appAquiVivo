@@ -13,6 +13,8 @@ import {
 } from "@/lib/privacy";
 import { createSignedPhotoUrl, verifySignedPhotoParams } from "@/lib/signed-urls";
 import { getPublicOrigin } from "@/lib/url";
+import { listDemoUsers } from "@/lib/auth";
+import { getDb } from "@/lib/db";
 import { buildWhatsAppInviteUrl } from "@shared/whatsapp";
 
 describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
@@ -174,5 +176,17 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
       nextUrl: new URL("http://localhost:3000/api/v1/groups/grp_1/invitations"),
     };
     expect(getPublicOrigin(reqLocal)).toBe("http://localhost:3000");
+  });
+
+  it("never exposes non-demo users in listDemoUsers()", () => {
+    const db = getDb();
+    db.prepare(
+      "INSERT INTO users (id, auth_provider_id, display_name, email, phone) VALUES (?, ?, ?, ?, ?)"
+    ).run("usr_real_1", "magic:real@ejemplo.mx", "Usuario Real Privado", "real@ejemplo.mx", "+52 55 9999 0000");
+
+    const demoUsers = listDemoUsers();
+    expect(demoUsers.length).toBe(5);
+    expect(demoUsers.every((u) => Boolean(u.auth_provider_id?.startsWith("demo:")))).toBe(true);
+    expect(demoUsers.some((u) => u.id === "usr_real_1")).toBe(false);
   });
 });

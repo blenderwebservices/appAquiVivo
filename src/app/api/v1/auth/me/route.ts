@@ -4,16 +4,18 @@ import { getDb } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
   const user = await getSessionUser(request);
-  const demoUsers = listDemoUsers();
 
   if (!user) {
     return NextResponse.json({
       authenticated: false,
       user: null,
       groups: [],
-      demoUsers,
+      demoUsers: listDemoUsers(),
     });
   }
+
+  const isDemoUser = Boolean(user.auth_provider_id?.startsWith("demo:"));
+  const demoUsers = isDemoUser ? listDemoUsers() : [];
 
   const db = getDb();
   const groups = db

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   HeartHandshake,
@@ -11,6 +12,8 @@ import {
   ArrowRight,
   Sparkles,
   MessageSquareHeart,
+  Users,
+  LogIn,
 } from "lucide-react";
 import type { Group, User } from "@shared/types";
 import { Avatar } from "@/components/Avatar";
@@ -23,12 +26,22 @@ interface MeResponse {
   demoUsers: User[];
 }
 
+const DEMO_HINTS: Record<string, string> = {
+  usr_elena: "Admin · Comparte todo · 1 acuerdo por aprobar · Subió foto oculta a Carlos",
+  usr_carlos: "Bloqueado en foto sorpresa · 1 acuerdo pendiente de su voto",
+  usr_sofia: "Permisos parciales · Bloqueó a Mateo en 1 foto",
+  usr_mateo: "Privacidad desactivada · Ve a Carlos y Sofía como «Datos privados»",
+  usr_carmen: "Comparte notas médicas de emergencia con toda la familia",
+};
+
 export default function HomePage() {
   const router = useRouter();
   const { showToast } = useToast();
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [authMode, setAuthMode] = useState<"create" | "login">("create");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [groupName, setGroupName] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -37,6 +50,12 @@ export default function HomePage() {
       .then((data: MeResponse) => setMe(data))
       .catch(() => {});
   }, []);
+
+  const jumpToStart = (mode: "create" | "login") => {
+    setAuthMode(mode);
+    const el = document.getElementById("empezar");
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const enterAsDemo = async (userId: string) => {
     setLoading(true);
@@ -51,15 +70,22 @@ export default function HomePage() {
         const meData = (await meRes.json()) as MeResponse;
         const firstGroup = meData.groups[0]?.id ?? "grp_familia";
         router.push(`/groups/${firstGroup}/directory`);
+      } else {
+        showToast("No se pudo abrir la cuenta de demostración.", "error");
       }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleMagicLogin = async (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
+    if (authMode === "create" && !displayName.trim()) {
+      showToast("Escribe tu nombre para crear tu grupo.", "error");
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/v1/auth/login", {
@@ -76,37 +102,48 @@ export default function HomePage() {
       }
       const meRes = await fetch("/api/v1/auth/me", { cache: "no-store" });
       const meData = (await meRes.json()) as MeResponse;
-      if (meData.groups[0]) {
-        router.push(`/groups/${meData.groups[0].id}/directory`);
-      } else {
-        // Create a first personal group for brand new users
+
+      if (authMode === "create" || !meData.groups[0]) {
+        const finalGroupName =
+          groupName.trim() || `Círculo de ${meData.user?.display_name || "Cuidado"}`;
         const grpRes = await fetch("/api/v1/groups", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            name: `Círculo de ${meData.user?.display_name || "Cuidado"}`,
-            description: "Mi primer grupo privado en CercaDeTi",
+            name: finalGroupName,
+            description: "Grupo privado en CercaDeTi",
           }),
         });
+        if (!grpRes.ok) {
+          showToast("No se pudo crear el grupo. Intenta de nuevo.", "error");
+          return;
+        }
         const grpData = (await grpRes.json()) as { group: Group };
         router.push(`/onboarding/privacy?groupId=${grpData.group.id}`);
+        return;
       }
+
+      router.push(`/groups/${meData.groups[0].id}/directory`);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-dvh bg-[#FAF8F5]">
-      <header className="border-b border-stone-200/80 bg-white/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-8">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm">
+    <div className="flex min-h-dvh flex-col overflow-x-hidden bg-[#FAF8F5]">
+      <header className="border-b border-stone-200/80 bg-white/85 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 md:px-8">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm sm:h-10 sm:w-10">
               <HeartHandshake className="h-5 w-5" />
             </div>
-            <div>
-              <span className="text-lg font-bold tracking-tight text-stone-900">CercaDeTi</span>
-              <p className="text-xs text-stone-500">Cuidado mutuo con privacidad granular</p>
+            <div className="min-w-0">
+              <span className="block truncate text-base font-bold tracking-tight text-stone-900 sm:text-lg">
+                CercaDeTi
+              </span>
+              <p className="truncate text-[11px] text-stone-500 sm:text-xs">
+                Cuidado mutuo con privacidad granular
+              </p>
             </div>
           </div>
 
@@ -114,20 +151,37 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => router.push(`/groups/${me.groups[0].id}/directory`)}
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 sm:px-4 sm:text-sm"
             >
               Ir a mi grupo <ArrowRight className="h-4 w-4" />
             </button>
-          ) : null}
+          ) : (
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => jumpToStart("login")}
+                className="hidden rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 sm:inline-flex sm:items-center sm:gap-1.5"
+              >
+                <LogIn className="h-3.5 w-3.5" /> Iniciar sesión
+              </button>
+              <button
+                type="button"
+                onClick={() => jumpToStart("create")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 sm:px-4 sm:text-sm"
+              >
+                Crear mi grupo
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl gap-10 px-4 py-10 md:grid-cols-12 md:items-start md:px-8 md:py-14">
+      <main className="mx-auto grid w-full max-w-6xl flex-1 gap-8 px-4 py-8 md:grid-cols-12 md:items-start md:gap-10 md:px-8 md:py-14">
         {/* Hero & Value Props */}
-        <section className="space-y-8 md:col-span-7">
+        <section className="min-w-0 space-y-7 md:col-span-7">
           <div className="space-y-4">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
-              <ShieldCheck className="h-3.5 w-3.5" /> Privacidad Zero-Trust · Consentimiento explícito
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Privacidad Zero-Trust · Consentimiento explícito
             </span>
             <h1 className="text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl lg:text-[2.6rem] lg:leading-tight">
               Estar cerca de quienes quieres,{" "}
@@ -138,10 +192,25 @@ export default function HomePage() {
               teléfono y notas de emergencia <strong>solo con quien tú elijas</strong>, consensúa
               acuerdos antes de publicarlos y comparte fotos ocultándolas a personas específicas.
             </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => jumpToStart("create")}
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800"
+              >
+                <Users className="h-4 w-4" /> Crear mi grupo gratis
+              </button>
+              <a
+                href="#demo"
+                className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-50"
+              >
+                <Sparkles className="h-4 w-4 text-teal-700" /> Probar demo interactiva
+              </a>
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <article className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
+            <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
               <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
                 <MapPin className="h-5 w-5" />
               </div>
@@ -152,7 +221,7 @@ export default function HomePage() {
               </p>
             </article>
 
-            <article className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
+            <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
               <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
                 <Handshake className="h-5 w-5" />
               </div>
@@ -163,7 +232,7 @@ export default function HomePage() {
               </p>
             </article>
 
-            <article className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
+            <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
               <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
                 <EyeOff className="h-5 w-5" />
               </div>
@@ -174,7 +243,7 @@ export default function HomePage() {
               </p>
             </article>
 
-            <article className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
+            <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
               <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
                 <MessageSquareHeart className="h-5 w-5" />
               </div>
@@ -187,79 +256,83 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Access Card: Instant Demo Switcher + Magic Login */}
-        <section className="space-y-5 md:col-span-5">
-          <div className="rounded-3xl border border-teal-200/90 bg-white p-6 shadow-md">
-            <div className="flex items-center gap-2 text-teal-800">
-              <Sparkles className="h-5 w-5" />
-              <h2 className="text-base font-bold">Prueba instantánea con datos demo</h2>
-            </div>
-            <p className="mt-1 text-xs leading-relaxed text-stone-600">
-              Elige cualquier miembro de <strong>Familia Morales y Cercanos</strong> para comprobar
-              en vivo el directorio protegido, acuerdos pendientes y fotos bloqueadas:
-            </p>
-
-            <div className="mt-4 space-y-2">
-              {(me?.demoUsers ?? []).map((u) => {
-                const hint =
-                  u.id === "usr_elena"
-                    ? "Admin · Comparte todo · 1 acuerdo por aprobar · Subió foto oculta a Carlos"
-                    : u.id === "usr_carlos"
-                      ? "Bloqueado en foto sorpresa · 1 acuerdo pendiente de su voto"
-                      : u.id === "usr_mateo"
-                        ? "Privacidad desactivada · Ve a Carlos y Sofía como «Datos privados»"
-                        : u.id === "usr_sofia"
-                          ? "Permisos parciales · Bloqueó a Mateo en 1 foto"
-                          : "Comparte notas médicas de emergencia con toda la familia";
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    disabled={loading}
-                    onClick={() => void enterAsDemo(u.id)}
-                    className="flex w-full items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 text-left transition hover:border-teal-400 hover:bg-teal-50/50 disabled:opacity-50"
-                  >
-                    <Avatar name={u.display_name} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-stone-900">{u.display_name}</p>
-                      <p className="truncate text-[11px] text-stone-500">{hint}</p>
-                    </div>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-teal-700" />
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 rounded-xl bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900">
-              También puedes probar el flujo de invitación de WhatsApp abriendo{" "}
+        {/* Right Column: Primary Funnel + Isolated Demo */}
+        <section className="min-w-0 space-y-5 md:col-span-5">
+          {/* Primary Funnel: Create Group / Sign In */}
+          <div id="empezar" className="rounded-3xl border border-teal-200/90 bg-white p-5 shadow-md sm:p-6">
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1">
               <button
                 type="button"
-                onClick={() => router.push("/invite/familia-morales-lucia-demo")}
-                className="font-semibold underline hover:text-amber-950"
+                onClick={() => setAuthMode("create")}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  authMode === "create"
+                    ? "bg-white text-teal-800 shadow-xs"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
               >
-                /invite/familia-morales-lucia-demo
+                Crear mi grupo
               </button>
-              .
+              <button
+                type="button"
+                onClick={() => setAuthMode("login")}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  authMode === "login"
+                    ? "bg-white text-teal-800 shadow-xs"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                Ya tengo cuenta
+              </button>
             </div>
-          </div>
 
-          <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs">
-            <h2 className="text-sm font-bold text-stone-900">O accede con tu correo (Magic Link local)</h2>
-            <form onSubmit={handleMagicLogin} className="mt-3 space-y-3">
-              <div>
-                <label htmlFor="login-name" className="block text-xs font-medium text-stone-700">
-                  Nombre (si eres nuevo)
-                </label>
-                <input
-                  id="login-name"
-                  type="text"
-                  autoComplete="name"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Ej. Ana López"
-                  className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-                />
-              </div>
+            <div className="mt-4">
+              <h2 className="text-base font-bold text-stone-900">
+                {authMode === "create" ? "Empieza tu grupo privado" : "Inicia sesión con tu correo"}
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                {authMode === "create"
+                  ? "Crea tu espacio en segundos y configura qué datos compartes antes de invitar por WhatsApp."
+                  : "Ingresa el correo con el que te registraste o aceptaste una invitación."}
+              </p>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="mt-4 space-y-3">
+              {authMode === "create" ? (
+                <>
+                  <div>
+                    <label htmlFor="login-name" className="block text-xs font-medium text-stone-700">
+                      Tu nombre
+                    </label>
+                    <input
+                      id="login-name"
+                      type="text"
+                      required
+                      autoComplete="name"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Ej. Ana López"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="group-name" className="block text-xs font-medium text-stone-700">
+                      Nombre de tu grupo
+                    </label>
+                    <input
+                      id="group-name"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={80}
+                      value={groupName}
+                      onChange={(e) => setGroupName(e.target.value)}
+                      placeholder="Ej. Familia López o Vecinos Calle Roble"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+                </>
+              ) : null}
+
               <div>
                 <label htmlFor="login-email" className="block text-xs font-medium text-stone-700">
                   Correo electrónico
@@ -275,17 +348,89 @@ export default function HomePage() {
                   className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
                 />
               </div>
+
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:opacity-50"
+                className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
               >
-                {loading ? "Entrando..." : "Entrar a CercaDeTi"}
+                {loading
+                  ? "Preparando tu espacio..."
+                  : authMode === "create"
+                    ? "Crear mi grupo"
+                    : "Entrar a mi grupo"}
               </button>
             </form>
           </div>
+
+          {/* Isolated Fictional Demo Switcher */}
+          <div id="demo" className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
+            <div className="flex items-center gap-2 text-teal-800">
+              <Sparkles className="h-4 w-4 shrink-0" />
+              <h2 className="text-sm font-bold">Demo interactiva (personajes ficticios)</h2>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-stone-600">
+              Explora el grupo de ejemplo <strong>Familia Morales y Cercanos</strong> sin crear
+              cuenta (datos 100% ficticios):
+            </p>
+
+            <div className="mt-3.5 space-y-2">
+              {(me?.demoUsers ?? []).map((u) => {
+                const hint = DEMO_HINTS[u.id] ?? "Integrante de prueba en el grupo demo";
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void enterAsDemo(u.id)}
+                    className="flex w-full min-w-0 items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-2.5 text-left transition hover:border-teal-400 hover:bg-teal-50/50 disabled:opacity-50 sm:p-3"
+                  >
+                    <Avatar name={u.display_name} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-stone-900">
+                        {u.display_name}
+                      </p>
+                      <p className="truncate text-[11px] text-stone-500">{hint}</p>
+                    </div>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-teal-700" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 rounded-xl bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
+              También puedes probar el flujo de invitación de WhatsApp:{" "}
+              <button
+                type="button"
+                onClick={() => router.push("/invite/familia-morales-lucia-demo")}
+                className="break-all text-left font-semibold underline hover:text-amber-950"
+              >
+                /invite/familia-morales-lucia-demo
+              </button>
+            </div>
+          </div>
         </section>
       </main>
+
+      <footer className="border-t border-stone-200/80 bg-white/80">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-3 px-4 py-6 text-xs text-stone-500 sm:flex-row sm:items-center md:px-8">
+          <p>
+            <strong className="font-semibold text-stone-700">CercaDeTi</strong> · Privacidad
+            Zero-Trust para familias y grupos cercanos.
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/privacy" className="font-semibold text-teal-700 hover:underline">
+              Aviso de Privacidad
+            </Link>
+            <Link
+              href="/invite/familia-morales-lucia-demo"
+              className="hover:text-stone-800 hover:underline"
+            >
+              Demo invitación WhatsApp
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

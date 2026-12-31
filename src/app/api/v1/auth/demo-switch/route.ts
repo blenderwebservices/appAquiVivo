@@ -14,6 +14,12 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
     }
+    if (!user.auth_provider_id?.startsWith("demo:")) {
+      return NextResponse.json(
+        { error: "Solo se permite cambiar entre cuentas de demostración" },
+        { status: 403 }
+      );
+    }
 
     const token = signJwt(user.id, user.email);
     const response = NextResponse.json({ user, accessToken: token });

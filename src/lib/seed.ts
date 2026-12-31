@@ -2,33 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-function createSampleSvgPhoto(params: {
-  title: string;
-  subtitle: string;
-  bgStart: string;
-  bgEnd: string;
-  accent: string;
-  emojiLabel: string;
-}): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640">
-  <defs>
-    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="${params.bgStart}"/>
-      <stop offset="100%" stop-color="${params.bgEnd}"/>
-    </linearGradient>
-  </defs>
-  <rect width="960" height="640" fill="url(#g)"/>
-  <circle cx="760" cy="140" r="180" fill="${params.accent}" opacity="0.22"/>
-  <circle cx="180" cy="520" r="220" fill="${params.accent}" opacity="0.16"/>
-  <rect x="72" y="390" width="816" height="178" rx="28" fill="#ffffff" opacity="0.9"/>
-  <text x="112" y="458" font-family="Segoe UI, system-ui, sans-serif" font-size="36" font-weight="700" fill="#1F2937">${params.title}</text>
-  <text x="112" y="504" font-family="Segoe UI, system-ui, sans-serif" font-size="22" fill="#4B5563">${params.subtitle}</text>
-  <text x="112" y="544" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="600" fill="#0F766E">CercaDeTi · Almacenamiento privado protegido con URL firmada</text>
-  <rect x="72" y="64" width="170" height="44" rx="22" fill="#ffffff" opacity="0.88"/>
-  <text x="96" y="92" font-family="Segoe UI, system-ui, sans-serif" font-size="18" font-weight="600" fill="#0F766E">${params.emojiLabel}</text>
-</svg>`;
-}
-
 export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
   const row = db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
   if (row.count > 0) return;
@@ -37,45 +10,20 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
     fs.mkdirSync(uploadsDir, { recursive: true });
   }
 
-  // Write 3 sample private photos to data/uploads/ (never in public/)
+  // Copy realistic sample private photos from src/lib/seed-assets/ to data/uploads/ (never in public/)
+  const seedAssetsDir = path.join(process.cwd(), "src", "lib", "seed-assets");
   const photoFiles = [
-    {
-      filename: "seed-cena-dominical.svg",
-      svg: createSampleSvgPhoto({
-        title: "Cena dominical en casa de mamá",
-        subtitle: "Sobremesa familiar con pozole y pastel de elote",
-        bgStart: "#FEF3C7",
-        bgEnd: "#FDE68A",
-        accent: "#D97706",
-        emojiLabel: "En familia",
-      }),
-    },
-    {
-      filename: "seed-sorpresa-carlos.svg",
-      svg: createSampleSvgPhoto({
-        title: "Preparando la fiesta sorpresa de Carlos",
-        subtitle: "Foto oculta para Carlos para no arruinar la sorpresa",
-        bgStart: "#CCFBF1",
-        bgEnd: "#99F6E4",
-        accent: "#0F766E",
-        emojiLabel: "Sorpresa",
-      }),
-    },
-    {
-      filename: "seed-parque-abuela.svg",
-      svg: createSampleSvgPhoto({
-        title: "Caminata matutina en Parque México",
-        subtitle: "Doña Carmen y Sofía disfrutando el café de la mañana",
-        bgStart: "#E0E7FF",
-        bgEnd: "#C7D2FE",
-        accent: "#4F46E5",
-        emojiLabel: "Recuerdo",
-      }),
-    },
+    "seed-cena-dominical.jpg",
+    "seed-sorpresa-carlos.jpg",
+    "seed-parque-abuela.jpg",
   ];
 
-  for (const pf of photoFiles) {
-    fs.writeFileSync(path.join(uploadsDir, pf.filename), pf.svg, "utf8");
+  for (const filename of photoFiles) {
+    const srcPath = path.join(seedAssetsDir, filename);
+    const destPath = path.join(uploadsDir, filename);
+    if (fs.existsSync(srcPath)) {
+      fs.copyFileSync(srcPath, destPath);
+    }
   }
 
   db.exec("BEGIN");
@@ -416,8 +364,8 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
       "pho_1",
       "grp_familia",
       "usr_elena",
-      "seed-cena-dominical.svg",
-      "image/svg+xml",
+      "seed-cena-dominical.jpg",
+      "image/jpeg",
       "Cena dominical en casa de mamá — qué bonito ver a todos reunidos.",
       new Date(Date.now() - 24 * 3600 * 1000).toISOString()
     );
@@ -425,8 +373,8 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
       "pho_2",
       "grp_familia",
       "usr_elena",
-      "seed-sorpresa-carlos.svg",
-      "image/svg+xml",
+      "seed-sorpresa-carlos.jpg",
+      "image/jpeg",
       "Ideas de decoración para la sorpresa de Carlos (oculta para él).",
       new Date(Date.now() - 6 * 3600 * 1000).toISOString()
     );
@@ -434,8 +382,8 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
       "pho_3",
       "grp_familia",
       "usr_sofia",
-      "seed-parque-abuela.svg",
-      "image/svg+xml",
+      "seed-parque-abuela.jpg",
+      "image/jpeg",
       "Caminata matutina con Doña Carmen en el parque.",
       new Date(Date.now() - 2 * 3600 * 1000).toISOString()
     );
