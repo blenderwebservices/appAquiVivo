@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -281,88 +282,127 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-6xl flex-1 gap-8 px-4 py-8 md:grid-cols-12 md:items-start md:gap-10 md:px-8 md:py-14">
-        {/* Hero & Value Props */}
-        <section className="min-w-0 space-y-7 md:col-span-7">
-          <div className="space-y-4">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Privacidad Zero-Trust · Consentimiento explícito
-            </span>
-            <h1 className="text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl lg:text-[2.6rem] lg:leading-tight">
-              Estar cerca de quienes quieres,{" "}
-              <span className="text-teal-700">sin ceder el control de tu privacidad.</span>
-            </h1>
-            <p className="max-w-xl text-base leading-relaxed text-stone-600">
-              Diseñado para familias, vecinos y grupos cercanos de WhatsApp. Comparte tu domicilio,
-              teléfono y notas de emergencia <strong>solo con quien tú elijas</strong>, consensúa
-              acuerdos antes de publicarlos y comparte fotos ocultándolas a personas específicas.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => jumpToStart("create")}
-                className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800"
-              >
-                <Users className="h-4 w-4" /> Crear mi grupo gratis
-              </button>
-              <a
-                href="#demo"
-                className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-50"
-              >
-                <Sparkles className="h-4 w-4 text-teal-700" /> Probar demo interactiva
-              </a>
-            </div>
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-6 md:space-y-10 md:px-8 md:py-10">
+        {/* Hero Banner with Friends Image */}
+        <section className="relative overflow-hidden rounded-3xl border border-stone-200/90 bg-[#F6F1E7] shadow-sm">
+          {/* Mobile / Tablet Image (top) & Desktop Widescreen Background (right) */}
+          <div className="relative aspect-16/10 w-full sm:aspect-21/10 lg:absolute lg:inset-y-0 lg:right-0 lg:aspect-auto lg:h-full lg:w-[74%]">
+            <Image
+              src="/images/hero-cerca-de-ti-amigos.jpg"
+              alt="Grupo de amigos riendo y brindando juntos alrededor de una mesa en una terraza soleada"
+              width={1920}
+              height={1080}
+              priority
+              className="h-full w-full object-cover object-[70%_center] lg:object-right"
+            />
+            {/* Smooth bottom fade on mobile/tablet */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-[#F6F1E7] to-transparent lg:hidden"
+            />
+            {/* Smooth horizontal blend on desktop over the sunlit wall */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none hidden lg:absolute lg:inset-y-0 lg:left-0 lg:block lg:w-[46%] lg:bg-linear-to-r lg:from-[#F6F1E7] lg:via-[#F6F1E7]/90 lg:to-transparent"
+            />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
-              <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-                <MapPin className="h-5 w-5" />
-              </div>
-              <h2 className="text-sm font-bold text-stone-900">Directorio con Allowlist</h2>
-              <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                Elige por miembro si puede ver tu domicilio, teléfono o correo. Quien no tiene
-                permiso solo ve &ldquo;Datos privados&rdquo;, sin fricción social.
+          {/* Hero Copy */}
+          <div className="relative z-10 px-5 pt-2 pb-6 sm:px-8 sm:pb-8 lg:flex lg:min-h-[450px] lg:max-w-[52%] lg:flex-col lg:justify-center lg:py-12 lg:pr-6 lg:pl-10">
+            <div className="space-y-4">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/90 bg-white/90 px-3 py-1 text-xs font-semibold text-teal-800 shadow-2xs backdrop-blur-xs">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Privacidad Zero-Trust · Consentimiento explícito
+              </span>
+              <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl lg:text-[2.45rem] lg:leading-[1.15]">
+                Coordina planes, guarda recuerdos y comparte{" "}
+                <span className="text-teal-700">solo con quienes elijas.</span>
+              </h1>
+              <p className="max-w-xl text-sm leading-relaxed text-stone-700 sm:text-base">
+                Un espacio cálido y privado para tus amigos, familia y grupos cercanos. Acuerda
+                planes en consenso, guarda fotos ocultándolas a personas específicas y decide quién
+                puede ver tus datos de contacto.
               </p>
-            </article>
-
-            <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
-              <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                <Handshake className="h-5 w-5" />
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => jumpToStart("create")}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800"
+                >
+                  <Users className="h-4 w-4" /> Crear mi grupo gratis
+                </button>
+                <a
+                  href="#demo"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-300/90 bg-white/95 px-4 py-3 text-sm font-semibold text-stone-800 shadow-2xs transition hover:bg-white"
+                >
+                  <Sparkles className="h-4 w-4 text-teal-700" /> Probar demo interactiva
+                </a>
               </div>
-              <h2 className="text-sm font-bold text-stone-900">Muro de Acuerdos Consensuados</h2>
-              <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                Convierte un mensaje o resumen de llamada en acuerdo. Solo se publica en el Muro
-                Común cuando el 100% de los involucrados aprueba.
-              </p>
-            </article>
-
-            <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
-              <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
-                <EyeOff className="h-5 w-5" />
-              </div>
-              <h2 className="text-sm font-bold text-stone-900">Galería con Bloqueo Selectivo</h2>
-              <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                Oculta fotos a personas concretas (ej. una fiesta sorpresa). Servidas desde storage
-                privado mediante URLs firmadas temporales.
-              </p>
-            </article>
-
-            <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
-              <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                <MessageSquareHeart className="h-5 w-5" />
-              </div>
-              <h2 className="text-sm font-bold text-stone-900">Invitaciones desde WhatsApp</h2>
-              <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                Genera enlaces únicos listos para enviar por <code className="text-[11px]">wa.me</code>{" "}
-                y acompaña a cada integrante con un asistente de privacidad en 2 pasos.
-              </p>
-            </article>
+            </div>
           </div>
         </section>
 
-        {/* Right Column: Primary Funnel + Isolated Demo */}
-        <section className="min-w-0 space-y-5 md:col-span-5">
+        <div className="grid gap-8 md:grid-cols-12 md:items-start md:gap-10">
+          {/* Value Props */}
+          <section className="min-w-0 space-y-5 md:col-span-7">
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold tracking-tight text-stone-900 sm:text-xl">
+                Estar cerca, sin ceder el control de tu privacidad
+              </h2>
+              <p className="text-xs leading-relaxed text-stone-600 sm:text-sm">
+                Cada integrante elige qué compartir y con quién, con cero fricción social dentro del
+                grupo.
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
+                <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+                  <MapPin className="h-5 w-5" />
+                </div>
+                <h3 className="text-sm font-bold text-stone-900">Directorio con Allowlist</h3>
+                <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                  Elige por miembro si puede ver tu domicilio, teléfono o correo. Quien no tiene
+                  permiso solo ve &ldquo;Datos privados&rdquo;, sin fricción social.
+                </p>
+              </article>
+
+              <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
+                <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                  <Handshake className="h-5 w-5" />
+                </div>
+                <h3 className="text-sm font-bold text-stone-900">Muro de Acuerdos Consensuados</h3>
+                <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                  Convierte un mensaje o resumen de llamada en acuerdo. Solo se publica en el Muro
+                  Común cuando el 100% de los involucrados aprueba.
+                </p>
+              </article>
+
+              <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
+                <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+                  <EyeOff className="h-5 w-5" />
+                </div>
+                <h3 className="text-sm font-bold text-stone-900">Galería con Bloqueo Selectivo</h3>
+                <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                  Oculta fotos a personas concretas (ej. una fiesta sorpresa). Servidas desde storage
+                  privado mediante URLs firmadas temporales.
+                </p>
+              </article>
+
+              <article className="min-w-0 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs">
+                <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                  <MessageSquareHeart className="h-5 w-5" />
+                </div>
+                <h3 className="text-sm font-bold text-stone-900">Invitaciones desde WhatsApp</h3>
+                <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                  Genera enlaces únicos listos para enviar por <code className="text-[11px]">wa.me</code>{" "}
+                  y acompaña a cada integrante con un asistente de privacidad en 2 pasos.
+                </p>
+              </article>
+            </div>
+          </section>
+
+          {/* Right Column: Primary Funnel + Isolated Demo */}
+          <section className="min-w-0 space-y-5 md:col-span-5">
           {/* Primary Funnel: Register / Login / Forgot Password */}
           <div id="empezar" className="rounded-3xl border border-teal-200/90 bg-white p-5 shadow-md sm:p-6">
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1">
@@ -627,7 +667,8 @@ export default function HomePage() {
               </button>
             </div>
           </div>
-        </section>
+          </section>
+        </div>
       </main>
 
       <footer className="border-t border-stone-200/80 bg-white/80">
