@@ -23,6 +23,7 @@ import { useToast } from "./ToastProvider";
 interface SessionState {
   authenticated: boolean;
   user: User | null;
+  impersonatedBy: User | null;
   groups: Group[];
   demoUsers: User[];
 }
@@ -106,6 +107,14 @@ export function GroupShell({
   const handleLogout = async () => {
     await fetch("/api/v1/auth/logout", { method: "POST" });
     router.push("/");
+  };
+
+  const handleStopImpersonate = async () => {
+    const res = await fetch("/api/v1/admin/stop-impersonate", { method: "POST" });
+    if (res.ok) {
+      showToast("Regresaste a tu sesión de Superadmin");
+      router.push("/admin");
+    }
   };
 
   const handleCreateGroup = async (e: React.FormEvent) => {
@@ -249,7 +258,7 @@ export function GroupShell({
             );
           })}
 
-          <div className="pt-4">
+          <div className="space-y-2 pt-4">
             <Link
               href={`/onboarding/privacy?groupId=${groupId}`}
               className="flex items-center gap-2.5 rounded-xl border border-teal-200 bg-teal-50/60 px-3.5 py-2.5 text-sm font-semibold text-teal-800 transition hover:bg-teal-100/80"
@@ -257,6 +266,15 @@ export function GroupShell({
               <ShieldCheck className="h-5 w-5 text-teal-700" />
               Configurar mi privacidad
             </Link>
+            {session?.user?.is_superadmin ? (
+              <Link
+                href="/admin"
+                className="flex items-center gap-2.5 rounded-xl border border-purple-200 bg-purple-50/70 px-3.5 py-2.5 text-sm font-semibold text-purple-800 transition hover:bg-purple-100/80"
+              >
+                <ShieldCheck className="h-5 w-5 text-purple-700" />
+                Panel Superadmin
+              </Link>
+            ) : null}
           </div>
         </nav>
 
@@ -315,6 +333,21 @@ export function GroupShell({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
+        {session?.impersonatedBy ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100 px-4 py-2 text-xs text-amber-950">
+            <span>
+              <strong>Modo soporte (Superadmin):</strong> viendo la cuenta de{" "}
+              <strong>{session.user?.display_name}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleStopImpersonate()}
+              className="rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-950"
+            >
+              Volver a Superadmin
+            </button>
+          </div>
+        ) : null}
         {/* Mobile Header */}
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden">
           <div className="flex min-w-0 items-center gap-2">

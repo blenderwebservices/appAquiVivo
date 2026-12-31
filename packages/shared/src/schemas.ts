@@ -76,11 +76,70 @@ export const updatePhotoBlocksSchema = z.object({
   blockedUserIds: z.array(z.string().min(1)),
 });
 
+export const authRegisterSchema = z.object({
+  displayName: z.string().trim().min(2, "Ingresa tu nombre (mínimo 2 caracteres)").max(80),
+  email: z.string().trim().email("Ingresa un correo válido"),
+  password: z
+    .string()
+    .min(8, "La contraseña debe tener al menos 8 caracteres")
+    .max(128, "Contraseña demasiado larga"),
+  phone: z.string().trim().max(30).optional(),
+  groupName: z.string().trim().min(2).max(80).optional(),
+  inviteToken: z.string().trim().optional(),
+});
+
 export const authLoginSchema = z.object({
   email: z.string().trim().email("Ingresa un correo válido"),
-  displayName: z.string().trim().min(2).max(80).optional(),
-  phone: z.string().trim().max(30).optional(),
+  password: z.string().min(1, "Ingresa tu contraseña").max(128),
+});
+
+export const authVerifyEmailSchema = z.object({
+  token: z.string().trim().min(10, "Token de verificación inválido"),
+});
+
+export const authResendVerificationSchema = z.object({
+  email: z.string().trim().email("Ingresa un correo válido"),
   inviteToken: z.string().trim().optional(),
+});
+
+export const authForgotPasswordSchema = z.object({
+  email: z.string().trim().email("Ingresa un correo válido"),
+});
+
+export const authResetPasswordSchema = z.object({
+  token: z.string().trim().min(10, "Token de recuperación inválido"),
+  password: z
+    .string()
+    .min(8, "La nueva contraseña debe tener al menos 8 caracteres")
+    .max(128, "Contraseña demasiado larga"),
+});
+
+export const adminImpersonateSchema = z.object({
+  userId: z.string().min(1),
+});
+
+export const adminUpdatePermissionsSchema = z.object({
+  emailVerified: z.boolean().optional(),
+  isSharingEnabled: z.boolean().optional(),
+  groupRoles: z
+    .array(
+      z.object({
+        groupId: z.string().min(1),
+        role: z.enum(["admin", "member"]),
+      })
+    )
+    .optional(),
+  visibilityRules: z
+    .array(
+      z.object({
+        groupId: z.string().min(1),
+        viewerUserId: z.string().min(1),
+        canViewAddress: z.boolean(),
+        canViewPhone: z.boolean(),
+        canViewEmail: z.boolean(),
+      })
+    )
+    .optional(),
 });
 
 export const demoSwitchSchema = z.object({

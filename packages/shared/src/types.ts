@@ -12,6 +12,8 @@ export interface User {
   email: string;
   phone: string | null;
   avatar_url: string | null;
+  email_verified?: boolean;
+  is_superadmin?: boolean;
   created_at: string;
 }
 

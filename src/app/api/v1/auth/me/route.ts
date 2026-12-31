@@ -1,19 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser, listDemoUsers } from "@/lib/auth";
+import { getAuthContext, listDemoUsers } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
-  const user = await getSessionUser(request);
+  const ctx = await getAuthContext(request);
 
-  if (!user) {
+  if (!ctx) {
     return NextResponse.json({
       authenticated: false,
       user: null,
+      impersonatedBy: null,
       groups: [],
       demoUsers: listDemoUsers(),
     });
   }
 
+  const { user, impersonatedBy } = ctx;
   const isDemoUser = Boolean(user.auth_provider_id?.startsWith("demo:"));
   const demoUsers = isDemoUser ? listDemoUsers() : [];
 
@@ -40,6 +42,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     authenticated: true,
     user,
+    impersonatedBy,
     groups,
     demoUsers,
   });

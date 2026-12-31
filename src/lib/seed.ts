@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { hashPassword } from "./passwords";
 
 export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
   const row = db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
@@ -30,14 +31,29 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
   try {
     // 1. Users
     const insertUser = db.prepare(`
-      INSERT INTO users (id, auth_provider_id, display_name, email, phone, avatar_url)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO users (id, auth_provider_id, display_name, email, phone, avatar_url, password_hash, email_verified, is_superadmin)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    insertUser.run("usr_elena", "demo:elena", "Elena Morales", "elena@cercadeti.app", "+52 55 1234 5678", null);
-    insertUser.run("usr_carlos", "demo:carlos", "Carlos Morales", "carlos@cercadeti.app", "+52 55 2345 6789", null);
-    insertUser.run("usr_sofia", "demo:sofia", "Sofía Herrera", "sofia@cercadeti.app", "+52 55 3456 7890", null);
-    insertUser.run("usr_mateo", "demo:mateo", "Mateo Morales", "mateo@cercadeti.app", "+52 55 4567 8901", null);
-    insertUser.run("usr_carmen", "demo:carmen", "Doña Carmen Morales", "carmen@cercadeti.app", "+52 55 5678 9012", null);
+    insertUser.run("usr_elena", "demo:elena", "Elena Morales", "elena@cercadeti.app", "+52 55 1234 5678", null, null, 1, 0);
+    insertUser.run("usr_carlos", "demo:carlos", "Carlos Morales", "carlos@cercadeti.app", "+52 55 2345 6789", null, null, 1, 0);
+    insertUser.run("usr_sofia", "demo:sofia", "Sofía Herrera", "sofia@cercadeti.app", "+52 55 3456 7890", null, null, 1, 0);
+    insertUser.run("usr_mateo", "demo:mateo", "Mateo Morales", "mateo@cercadeti.app", "+52 55 4567 8901", null, null, 1, 0);
+    insertUser.run("usr_carmen", "demo:carmen", "Doña Carmen Morales", "carmen@cercadeti.app", "+52 55 5678 9012", null, null, 1, 0);
+
+    // Seed dedicated superadmin (non-demo, never listed in demo switcher)
+    const superadminPass = process.env.CERCADETI_SUPERADMIN_PASSWORD?.trim() || "CercaDeTiAdmin2026!";
+    const superadminEmail = (process.env.CERCADETI_SUPERADMIN_EMAIL?.trim() || "admin@cercadeti.app").toLowerCase();
+    insertUser.run(
+      "usr_superadmin",
+      `local:${superadminEmail}`,
+      "Superadmin CercaDeTi",
+      superadminEmail,
+      null,
+      null,
+      hashPassword(superadminPass),
+      1,
+      1
+    );
 
     // 2. Groups
     const insertGroup = db.prepare(`

@@ -12,6 +12,7 @@ const ACCESS_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days for local dev conve
 interface JwtPayload {
   sub: string;
   email: string;
+  impersonatedBy?: string;
   iat: number;
   exp: number;
 }
@@ -30,17 +31,24 @@ function base64UrlDecode(input: string): string {
   return Buffer.from(normalized, "base64").toString("utf8");
 }
 
-export function signJwt(userId: string, email: string, ttlSeconds = ACCESS_TOKEN_TTL_SECONDS): string {
+export function signJwt(
+  userId: string,
+  email: string,
+  ttlSeconds = ACCESS_TOKEN_TTL_SECONDS,
+  impersonatedBy?: string
+): string {
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const now = Math.floor(Date.now() / 1000);
-  const payload = base64UrlEncode(
-    JSON.stringify({
-      sub: userId,
-      email,
-      iat: now,
-      exp: now + ttlSeconds,
-    } satisfies JwtPayload)
-  );
+  const payloadObj: JwtPayload = {
+    sub: userId,
+    email,
+    iat: now,
+    exp: now + ttlSeconds,
+  };
+  if (impersonatedBy) {
+    payloadObj.impersonatedBy = impersonatedBy;
+  }
+  const payload = base64UrlEncode(JSON.stringify(payloadObj));
   const signature = crypto
     .createHmac("sha256", JWT_SECRET)
     .update(`${header}.${payload}`)
@@ -71,52 +79,93 @@ export function verifyJwt(token: string): JwtPayload | null {
   }
 }
 
+interface RawUserRow {
+  id: string;
+  auth_provider_id: string | null;
+  display_name: string;
+  email: string;
+  phone: string | null;
+  avatar_url: string | null;
+  email_verified: number;
+  is_superadmin: number;
+  created_at: string;
+}
+
+function mapUserRow(row: RawUserRow): User {
+  return {
+    id: row.id,
+    auth_provider_id: row.auth_provider_id,
+    display_name: row.display_name,
+    email: row.email,
+    phone: row.phone,
+    avatar_url: row.avatar_url,
+    email_verified: Boolean(row.email_verified),
+    is_superadmin: Boolean(row.is_superadmin),
+    created_at: row.created_at,
+  };
+}
+
 export function getUserById(userId: string): User | null {
   const db = getDb();
   const row = db
-    .prepare("SELECT id, auth_provider_id, display_name, email, phone, avatar_url, created_at FROM users WHERE id = ?")
-    .get(userId) as User | undefined;
-  return row ?? null;
+    .prepare(
+      "SELECT id, auth_provider_id, display_name, email, phone, avatar_url, email_verified, is_superadmin, created_at FROM users WHERE id = ?"
+    )
+    .get(userId) as RawUserRow | undefined;
+  return row ? mapUserRow(row) : null;
 }
 
 export function listDemoUsers(): User[] {
   const db = getDb();
-  return db
+  const rows = db
     .prepare(
-      "SELECT id, auth_provider_id, display_name, email, phone, avatar_url, created_at FROM users WHERE auth_provider_id LIKE 'demo:%' ORDER BY created_at ASC, display_name ASC"
+      "SELECT id, auth_provider_id, display_name, email, phone, avatar_url, email_verified, is_superadmin, created_at FROM users WHERE auth_provider_id LIKE 'demo:%' ORDER BY created_at ASC, display_name ASC"
     )
-    .all() as unknown as User[];
+    .all() as unknown as RawUserRow[];
+  return rows.map(mapUserRow);
 }
 
-export async function getSessionUser(request?: NextRequest): Promise<User | null> {
-  // 1. Check Authorization: Bearer <JWT> header first (API-First / Phase 2 Mobile ready)
+export interface AuthContext {
+  user: User;
+  impersonatedBy: User | null;
+}
+
+export async function getAuthContext(request?: NextRequest): Promise<AuthContext | null> {
+  let token: string | undefined;
+
   if (request) {
     const authHeader = request.headers.get("authorization");
     if (authHeader?.startsWith("Bearer ")) {
-      const token = authHeader.slice(7).trim();
-      const payload = verifyJwt(token);
-      if (payload) {
-        return getUserById(payload.sub);
-      }
-      return null;
+      token = authHeader.slice(7).trim();
+    } else {
+      token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
     }
-    const cookieToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-    if (cookieToken) {
-      const payload = verifyJwt(cookieToken);
-      if (payload) {
-        return getUserById(payload.sub);
-      }
-    }
-    return null;
+  } else {
+    const cookieStore = await cookies();
+    token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   }
 
-  // 2. Fallback to Next.js Server Component cookies()
-  const cookieStore = await cookies();
-  const cookieToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!cookieToken) return null;
-  const payload = verifyJwt(cookieToken);
+  if (!token) return null;
+  const payload = verifyJwt(token);
   if (!payload) return null;
-  return getUserById(payload.sub);
+
+  const user = getUserById(payload.sub);
+  if (!user) return null;
+
+  let impersonatedBy: User | null = null;
+  if (payload.impersonatedBy) {
+    const admin = getUserById(payload.impersonatedBy);
+    if (admin?.is_superadmin) {
+      impersonatedBy = admin;
+    }
+  }
+
+  return { user, impersonatedBy };
+}
+
+export async function getSessionUser(request?: NextRequest): Promise<User | null> {
+  const ctx = await getAuthContext(request);
+  return ctx?.user ?? null;
 }
 
 export function getSessionCookieConfig(token: string) {

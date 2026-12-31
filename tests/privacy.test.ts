@@ -13,7 +13,8 @@ import {
 } from "@/lib/privacy";
 import { createSignedPhotoUrl, verifySignedPhotoParams } from "@/lib/signed-urls";
 import { getPublicOrigin } from "@/lib/url";
-import { listDemoUsers } from "@/lib/auth";
+import { listDemoUsers, signJwt, verifyJwt } from "@/lib/auth";
+import { hashPassword, verifyPassword, generateOpaqueToken, hashToken } from "@/lib/passwords";
 import { getDb } from "@/lib/db";
 import { buildWhatsAppInviteUrl } from "@shared/whatsapp";
 
@@ -188,5 +189,25 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
     expect(demoUsers.length).toBe(5);
     expect(demoUsers.every((u) => Boolean(u.auth_provider_id?.startsWith("demo:")))).toBe(true);
     expect(demoUsers.some((u) => u.id === "usr_real_1")).toBe(false);
+    expect(demoUsers.some((u) => u.id === "usr_superadmin")).toBe(false);
+  });
+
+  it("hashes and verifies passwords with scrypt and validates opaque tokens", () => {
+    const hash = hashPassword("MiClaveSegura2026!");
+    expect(hash.startsWith("scrypt$")).toBe(true);
+    expect(verifyPassword("MiClaveSegura2026!", hash)).toBe(true);
+    expect(verifyPassword("ClaveIncorrecta", hash)).toBe(false);
+    expect(verifyPassword("cualquiera", null)).toBe(false);
+
+    const { rawToken, tokenHash } = generateOpaqueToken();
+    expect(rawToken.length).toBeGreaterThan(20);
+    expect(hashToken(rawToken)).toBe(tokenHash);
+  });
+
+  it("encodes and verifies superadmin impersonation in JWT", () => {
+    const token = signJwt("usr_elena", "elena@cercadeti.app", 3600, "usr_superadmin");
+    const decoded = verifyJwt(token);
+    expect(decoded?.sub).toBe("usr_elena");
+    expect(decoded?.impersonatedBy).toBe("usr_superadmin");
   });
 });

@@ -26,10 +26,14 @@ export default function InviteLandingPage({
   const [invitation, setInvitation] = useState<InvitationPublicDTO | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authMode, setAuthMode] = useState<"register" | "login">("register");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [pendingVerifyEmail, setPendingVerifyEmail] = useState<string | null>(null);
+  const [devVerifyUrl, setDevVerifyUrl] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -70,21 +74,49 @@ export default function InviteLandingPage({
 
   const handleRegisterAndAccept = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
+    if (!email.trim() || !password) return;
     setSubmitting(true);
+    setDevVerifyUrl(null);
     try {
+      if (authMode === "register") {
+        const regRes = await fetch("/api/v1/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+            displayName: displayName.trim(),
+            phone: phone.trim() || undefined,
+            inviteToken: token,
+          }),
+        });
+        const regData = await regRes.json();
+        if (!regRes.ok) {
+          showToast(regData.error || "Revisa tus datos de registro.", "error");
+          return;
+        }
+        setPendingVerifyEmail(email.trim().toLowerCase());
+        if (regData.devVerificationUrl) {
+          setDevVerifyUrl(regData.devVerificationUrl);
+        }
+        showToast("Confirma tu correo para activar tu cuenta y unirte al grupo.");
+        return;
+      }
+
       const loginRes = await fetch("/api/v1/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim(),
-          displayName: displayName.trim() || undefined,
-          phone: phone.trim() || undefined,
-          inviteToken: token,
+          password,
         }),
       });
+      const loginData = await loginRes.json();
       if (!loginRes.ok) {
-        showToast("Revisa tus datos de acceso.", "error");
+        if (loginData.requiresVerification) {
+          setPendingVerifyEmail(email.trim().toLowerCase());
+        }
+        showToast(loginData.error || "Correo o contraseña incorrectos.", "error");
         return;
       }
       await acceptInvite();
@@ -195,61 +227,138 @@ export default function InviteLandingPage({
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
-            ) : (
-              <form onSubmit={handleRegisterAndAccept} className="space-y-3.5">
-                <div>
-                  <label htmlFor="invite-name" className="block text-xs font-medium text-stone-700">
-                    Tu nombre
-                  </label>
-                  <input
-                    id="invite-name"
-                    type="text"
-                    required
-                    autoComplete="name"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Ej. Lucía Morales"
-                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="invite-email" className="block text-xs font-medium text-stone-700">
-                    Tu correo electrónico
-                  </label>
-                  <input
-                    id="invite-email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="lucia@ejemplo.com"
-                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="invite-phone" className="block text-xs font-medium text-stone-700">
-                    Teléfono (opcional)
-                  </label>
-                  <input
-                    id="invite-phone"
-                    type="tel"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+52 55 1234 5678"
-                    className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-                  />
-                </div>
+            ) : pendingVerifyEmail ? (
+              <div className="space-y-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
+                <p className="text-sm font-bold text-teal-900">Confirma tu correo para unirte</p>
+                <p className="text-xs leading-relaxed text-teal-900/80">
+                  Enviamos un enlace de confirmación a <strong>{pendingVerifyEmail}</strong>. Al
+                  confirmarlo volverás automáticamente para aceptar esta invitación.
+                </p>
+                {devVerifyUrl ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                    <p className="font-semibold">Modo desarrollo (sin SMTP):</p>
+                    <Link href={devVerifyUrl} className="mt-1 inline-block break-all font-semibold text-teal-800 underline">
+                      Confirmar correo ahora
+                    </Link>
+                  </div>
+                ) : null}
                 <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                  type="button"
+                  onClick={() => {
+                    setPendingVerifyEmail(null);
+                    setAuthMode("login");
+                  }}
+                  className="text-xs font-semibold text-teal-800 underline"
                 >
-                  {submitting ? "Creando acceso..." : "Unirme al grupo y elegir mi privacidad"}
-                  <ArrowRight className="h-4 w-4" />
+                  Ya confirmé mi correo, iniciar sesión
                 </button>
-              </form>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode("register")}
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                      authMode === "register"
+                        ? "bg-white text-teal-800 shadow-xs"
+                        : "text-stone-600"
+                    }`}
+                  >
+                    Crear cuenta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode("login")}
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                      authMode === "login"
+                        ? "bg-white text-teal-800 shadow-xs"
+                        : "text-stone-600"
+                    }`}
+                  >
+                    Ya tengo cuenta
+                  </button>
+                </div>
+
+                <form onSubmit={handleRegisterAndAccept} className="space-y-3.5">
+                  {authMode === "register" ? (
+                    <div>
+                      <label htmlFor="invite-name" className="block text-xs font-medium text-stone-700">
+                        Tu nombre
+                      </label>
+                      <input
+                        id="invite-name"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="Ej. Lucía Morales"
+                        className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                      />
+                    </div>
+                  ) : null}
+                  <div>
+                    <label htmlFor="invite-email" className="block text-xs font-medium text-stone-700">
+                      Tu correo electrónico
+                    </label>
+                    <input
+                      id="invite-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="lucia@ejemplo.com"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="invite-password" className="block text-xs font-medium text-stone-700">
+                      Contraseña
+                    </label>
+                    <input
+                      id="invite-password"
+                      type="password"
+                      required
+                      minLength={authMode === "register" ? 8 : 1}
+                      autoComplete={authMode === "register" ? "new-password" : "current-password"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={authMode === "register" ? "Mínimo 8 caracteres" : "Tu contraseña"}
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+                  {authMode === "register" ? (
+                    <div>
+                      <label htmlFor="invite-phone" className="block text-xs font-medium text-stone-700">
+                        Teléfono (opcional)
+                      </label>
+                      <input
+                        id="invite-phone"
+                        type="tel"
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+52 55 1234 5678"
+                        className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                      />
+                    </div>
+                  ) : null}
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                  >
+                    {submitting
+                      ? "Procesando..."
+                      : authMode === "register"
+                        ? "Registrarme y confirmar correo"
+                        : "Iniciar sesión y unirme al grupo"}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </form>
+              </div>
             )}
           </div>
         )}

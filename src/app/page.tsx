@@ -14,6 +14,8 @@ import {
   MessageSquareHeart,
   Users,
   LogIn,
+  MailCheck,
+  KeyRound,
 } from "lucide-react";
 import type { Group, User } from "@shared/types";
 import { Avatar } from "@/components/Avatar";
@@ -38,11 +40,17 @@ export default function HomePage() {
   const router = useRouter();
   const { showToast } = useToast();
   const [me, setMe] = useState<MeResponse | null>(null);
-  const [authMode, setAuthMode] = useState<"create" | "login">("create");
+  const [authMode, setAuthMode] = useState<"create" | "login" | "forgot">("create");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [groupName, setGroupName] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Verification / Reset feedback states
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [devPreviewUrl, setDevPreviewUrl] = useState<string | null>(null);
+  const [forgotSent, setForgotSent] = useState(false);
 
   useEffect(() => {
     fetch("/api/v1/auth/me", { cache: "no-store" })
@@ -51,8 +59,11 @@ export default function HomePage() {
       .catch(() => {});
   }, []);
 
-  const jumpToStart = (mode: "create" | "login") => {
+  const jumpToStart = (mode: "create" | "login" | "forgot") => {
     setAuthMode(mode);
+    setPendingVerificationEmail(null);
+    setDevPreviewUrl(null);
+    setForgotSent(false);
     const el = document.getElementById("empezar");
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -78,14 +89,94 @@ export default function HomePage() {
     }
   };
 
+  const handleResendVerification = async () => {
+    const targetEmail = pendingVerificationEmail || email.trim();
+    if (!targetEmail) return;
+    setLoading(true);
+    try {
+      const res = await fetch("/api/v1/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast("Correo de confirmación reenviado.");
+        if (data.devVerificationUrl) {
+          setDevPreviewUrl(data.devVerificationUrl);
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
-    if (authMode === "create" && !displayName.trim()) {
-      showToast("Escribe tu nombre para crear tu grupo.", "error");
+    setDevPreviewUrl(null);
+
+    if (authMode === "forgot") {
+      setLoading(true);
+      try {
+        const res = await fetch("/api/v1/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setForgotSent(true);
+          if (data.devResetUrl) {
+            setDevPreviewUrl(data.devResetUrl);
+          }
+        } else {
+          showToast(data.error || "No se pudo enviar el enlace.", "error");
+        }
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
+    if (authMode === "create") {
+      if (!displayName.trim() || !groupName.trim()) {
+        showToast("Completa tu nombre y el nombre de tu grupo.", "error");
+        return;
+      }
+      if (password.length < 8) {
+        showToast("La contraseña debe tener al menos 8 caracteres.", "error");
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await fetch("/api/v1/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            displayName: displayName.trim(),
+            email: email.trim(),
+            password,
+            groupName: groupName.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || "No se pudo completar el registro.", "error");
+          return;
+        }
+        setPendingVerificationEmail(email.trim().toLowerCase());
+        if (data.devVerificationUrl) {
+          setDevPreviewUrl(data.devVerificationUrl);
+        }
+        showToast("Te enviamos un correo para confirmar tu cuenta.");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // authMode === "login"
     setLoading(true);
     try {
       const res = await fetch("/api/v1/auth/login", {
@@ -93,37 +184,39 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim(),
-          displayName: displayName.trim() || undefined,
+          password,
         }),
       });
+      const data = await res.json();
       if (!res.ok) {
-        showToast("Verifica tu correo e inténtalo de nuevo.", "error");
+        if (data.requiresVerification) {
+          setPendingVerificationEmail(email.trim().toLowerCase());
+        }
+        showToast(data.error || "Correo o contraseña incorrectos.", "error");
         return;
       }
+
       const meRes = await fetch("/api/v1/auth/me", { cache: "no-store" });
       const meData = (await meRes.json()) as MeResponse;
 
-      if (authMode === "create" || !meData.groups[0]) {
-        const finalGroupName =
-          groupName.trim() || `Círculo de ${meData.user?.display_name || "Cuidado"}`;
+      if (meData.groups[0]) {
+        router.push(`/groups/${meData.groups[0].id}/directory`);
+      } else if (meData.user?.is_superadmin) {
+        router.push("/admin");
+      } else {
         const grpRes = await fetch("/api/v1/groups", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            name: finalGroupName,
+            name: `Círculo de ${meData.user?.display_name || "Cuidado"}`,
             description: "Grupo privado en CercaDeTi",
           }),
         });
-        if (!grpRes.ok) {
-          showToast("No se pudo crear el grupo. Intenta de nuevo.", "error");
-          return;
+        if (grpRes.ok) {
+          const grpData = (await grpRes.json()) as { group: Group };
+          router.push(`/onboarding/privacy?groupId=${grpData.group.id}`);
         }
-        const grpData = (await grpRes.json()) as { group: Group };
-        router.push(`/onboarding/privacy?groupId=${grpData.group.id}`);
-        return;
       }
-
-      router.push(`/groups/${meData.groups[0].id}/directory`);
     } finally {
       setLoading(false);
     }
@@ -147,14 +240,26 @@ export default function HomePage() {
             </div>
           </div>
 
-          {me?.authenticated && me.groups[0] ? (
-            <button
-              type="button"
-              onClick={() => router.push(`/groups/${me.groups[0].id}/directory`)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 sm:px-4 sm:text-sm"
-            >
-              Ir a mi grupo <ArrowRight className="h-4 w-4" />
-            </button>
+          {me?.authenticated ? (
+            <div className="flex shrink-0 items-center gap-2">
+              {me.user?.is_superadmin ? (
+                <Link
+                  href="/admin"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50 px-3 py-2 text-xs font-semibold text-purple-800 hover:bg-purple-100"
+                >
+                  Superadmin
+                </Link>
+              ) : null}
+              {me.groups[0] ? (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/groups/${me.groups[0].id}/directory`)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 sm:px-4 sm:text-sm"
+                >
+                  Ir a mi grupo <ArrowRight className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
           ) : (
             <div className="flex shrink-0 items-center gap-2">
               <button
@@ -258,12 +363,12 @@ export default function HomePage() {
 
         {/* Right Column: Primary Funnel + Isolated Demo */}
         <section className="min-w-0 space-y-5 md:col-span-5">
-          {/* Primary Funnel: Create Group / Sign In */}
+          {/* Primary Funnel: Register / Login / Forgot Password */}
           <div id="empezar" className="rounded-3xl border border-teal-200/90 bg-white p-5 shadow-md sm:p-6">
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1">
               <button
                 type="button"
-                onClick={() => setAuthMode("create")}
+                onClick={() => jumpToStart("create")}
                 className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
                   authMode === "create"
                     ? "bg-white text-teal-800 shadow-xs"
@@ -274,93 +379,207 @@ export default function HomePage() {
               </button>
               <button
                 type="button"
-                onClick={() => setAuthMode("login")}
+                onClick={() => jumpToStart("login")}
                 className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  authMode === "login"
+                  authMode === "login" || authMode === "forgot"
                     ? "bg-white text-teal-800 shadow-xs"
                     : "text-stone-600 hover:text-stone-900"
                 }`}
               >
-                Ya tengo cuenta
+                Iniciar sesión
               </button>
             </div>
 
-            <div className="mt-4">
-              <h2 className="text-base font-bold text-stone-900">
-                {authMode === "create" ? "Empieza tu grupo privado" : "Inicia sesión con tu correo"}
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                {authMode === "create"
-                  ? "Crea tu espacio en segundos y configura qué datos compartes antes de invitar por WhatsApp."
-                  : "Ingresa el correo con el que te registraste o aceptaste una invitación."}
-              </p>
-            </div>
-
-            <form onSubmit={handleAuthSubmit} className="mt-4 space-y-3">
-              {authMode === "create" ? (
-                <>
-                  <div>
-                    <label htmlFor="login-name" className="block text-xs font-medium text-stone-700">
-                      Tu nombre
-                    </label>
-                    <input
-                      id="login-name"
-                      type="text"
-                      required
-                      autoComplete="name"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="Ej. Ana López"
-                      className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-                    />
+            {pendingVerificationEmail ? (
+              <div className="mt-5 space-y-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
+                <div className="flex items-center gap-2 text-teal-900">
+                  <MailCheck className="h-5 w-5 shrink-0" />
+                  <h2 className="text-sm font-bold">Confirma tu correo electrónico</h2>
+                </div>
+                <p className="text-xs leading-relaxed text-teal-900/80">
+                  Enviamos un enlace de confirmación a <strong>{pendingVerificationEmail}</strong>.
+                  Ábrelo para activar tu cuenta y acceder a tu grupo.
+                </p>
+                {devPreviewUrl ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                    <p className="font-semibold">Modo desarrollo (sin SMTP configurado):</p>
+                    <Link href={devPreviewUrl} className="mt-1 inline-block break-all font-semibold text-teal-800 underline">
+                      Confirmar correo ahora
+                    </Link>
                   </div>
-                  <div>
-                    <label htmlFor="group-name" className="block text-xs font-medium text-stone-700">
-                      Nombre de tu grupo
-                    </label>
-                    <input
-                      id="group-name"
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={80}
-                      value={groupName}
-                      onChange={(e) => setGroupName(e.target.value)}
-                      placeholder="Ej. Familia López o Vecinos Calle Roble"
-                      className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-                    />
-                  </div>
-                </>
-              ) : null}
-
-              <div>
-                <label htmlFor="login-email" className="block text-xs font-medium text-stone-700">
-                  Correo electrónico
-                </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tu@correo.com"
-                  className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-                />
+                ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void handleResendVerification()}
+                    className="text-xs font-semibold text-teal-800 underline hover:text-teal-950"
+                  >
+                    Reenviar correo de confirmación
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jumpToStart("login")}
+                    className="text-xs font-semibold text-stone-600 hover:text-stone-900"
+                  >
+                    Ir a iniciar sesión
+                  </button>
+                </div>
               </div>
+            ) : forgotSent ? (
+              <div className="mt-5 space-y-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
+                <div className="flex items-center gap-2 text-teal-900">
+                  <KeyRound className="h-5 w-5 shrink-0" />
+                  <h2 className="text-sm font-bold">Revisa tu correo</h2>
+                </div>
+                <p className="text-xs leading-relaxed text-teal-900/80">
+                  Si el correo está registrado, enviamos instrucciones para restablecer tu
+                  contraseña (válido por 1 hora).
+                </p>
+                {devPreviewUrl ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                    <p className="font-semibold">Modo desarrollo (sin SMTP configurado):</p>
+                    <Link href={devPreviewUrl} className="mt-1 inline-block break-all font-semibold text-teal-800 underline">
+                      Restablecer contraseña ahora
+                    </Link>
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => jumpToStart("login")}
+                  className="text-xs font-semibold text-teal-800 underline"
+                >
+                  Volver a iniciar sesión
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="mt-4">
+                  <h2 className="text-base font-bold text-stone-900">
+                    {authMode === "create"
+                      ? "Empieza tu grupo privado"
+                      : authMode === "login"
+                        ? "Inicia sesión con tu contraseña"
+                        : "Recupera tu contraseña"}
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                    {authMode === "create"
+                      ? "Crea tu cuenta con contraseña y confirma tu correo antes de invitar por WhatsApp."
+                      : authMode === "login"
+                        ? "Ingresa tu correo confirmado y tu contraseña."
+                        : "Te enviaremos un enlace temporal para crear una nueva contraseña."}
+                  </p>
+                </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
-              >
-                {loading
-                  ? "Preparando tu espacio..."
-                  : authMode === "create"
-                    ? "Crear mi grupo"
-                    : "Entrar a mi grupo"}
-              </button>
-            </form>
+                <form onSubmit={handleAuthSubmit} className="mt-4 space-y-3">
+                  {authMode === "create" ? (
+                    <>
+                      <div>
+                        <label htmlFor="login-name" className="block text-xs font-medium text-stone-700">
+                          Tu nombre
+                        </label>
+                        <input
+                          id="login-name"
+                          type="text"
+                          required
+                          autoComplete="name"
+                          value={displayName}
+                          onChange={(e) => setDisplayName(e.target.value)}
+                          placeholder="Ej. Ana López"
+                          className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="group-name" className="block text-xs font-medium text-stone-700">
+                          Nombre de tu grupo
+                        </label>
+                        <input
+                          id="group-name"
+                          type="text"
+                          required
+                          minLength={2}
+                          maxLength={80}
+                          value={groupName}
+                          onChange={(e) => setGroupName(e.target.value)}
+                          placeholder="Ej. Familia López o Vecinos Calle Roble"
+                          className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                        />
+                      </div>
+                    </>
+                  ) : null}
+
+                  <div>
+                    <label htmlFor="login-email" className="block text-xs font-medium text-stone-700">
+                      Correo electrónico
+                    </label>
+                    <input
+                      id="login-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="tu@correo.com"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+
+                  {authMode !== "forgot" ? (
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="login-password" className="block text-xs font-medium text-stone-700">
+                          Contraseña
+                        </label>
+                        {authMode === "login" ? (
+                          <button
+                            type="button"
+                            onClick={() => jumpToStart("forgot")}
+                            className="text-[11px] font-semibold text-teal-700 hover:underline"
+                          >
+                            ¿Olvidaste tu contraseña?
+                          </button>
+                        ) : null}
+                      </div>
+                      <input
+                        id="login-password"
+                        type="password"
+                        required
+                        minLength={authMode === "create" ? 8 : 1}
+                        autoComplete={authMode === "create" ? "new-password" : "current-password"}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={authMode === "create" ? "Mínimo 8 caracteres" : "Tu contraseña"}
+                        className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+                      />
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                  >
+                    {loading
+                      ? "Procesando..."
+                      : authMode === "create"
+                        ? "Crear mi grupo"
+                        : authMode === "login"
+                          ? "Entrar a mi grupo"
+                          : "Enviar enlace de recuperación"}
+                  </button>
+
+                  {authMode === "forgot" ? (
+                    <button
+                      type="button"
+                      onClick={() => jumpToStart("login")}
+                      className="w-full text-center text-xs font-medium text-stone-600 hover:text-stone-900"
+                    >
+                      Volver a iniciar sesión
+                    </button>
+                  ) : null}
+                </form>
+              </>
+            )}
           </div>
 
           {/* Isolated Fictional Demo Switcher */}

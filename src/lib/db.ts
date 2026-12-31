@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { seedDatabaseIfEmpty } from "./seed";
+import { hashPassword } from "./passwords";
 
 const DATA_DIR = process.env.CERCADETI_DATA_DIR || path.join(process.cwd(), "data");
 const DB_PATH = process.env.CERCADETI_DB_PATH || path.join(DATA_DIR, "cercadeti.db");
@@ -32,6 +33,27 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE NOT NULL,
   phone TEXT,
   avatar_url TEXT,
+  password_hash TEXT,
+  email_verified INTEGER NOT NULL DEFAULT 0,
+  is_superadmin INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT UNIQUE NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT UNIQUE NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -155,7 +177,50 @@ CREATE INDEX IF NOT EXISTS idx_agreements_group_status ON agreements(group_id, s
 CREATE INDEX IF NOT EXISTS idx_photos_group_created ON photos(group_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_photo_blocks_user ON photo_blocks(blocked_user_id, photo_id);
 CREATE INDEX IF NOT EXISTS idx_invitations_token ON invitations(token);
+CREATE INDEX IF NOT EXISTS idx_email_verif_user ON email_verification_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_pwd_reset_user ON password_reset_tokens(user_id);
 `;
+
+function ensureAuthSchemaMigrations(db: DatabaseSync) {
+  const cols = db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
+  const colNames = new Set(cols.map((c) => c.name));
+
+  if (!colNames.has("password_hash")) {
+    db.exec("ALTER TABLE users ADD COLUMN password_hash TEXT;");
+  }
+  if (!colNames.has("email_verified")) {
+    db.exec("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;");
+    db.exec("UPDATE users SET email_verified = 1 WHERE auth_provider_id LIKE 'demo:%';");
+  }
+  if (!colNames.has("is_superadmin")) {
+    db.exec("ALTER TABLE users ADD COLUMN is_superadmin INTEGER NOT NULL DEFAULT 0;");
+  }
+
+  // Optional env-configured superadmin bootstrap/promotion
+  const envAdminEmail = process.env.CERCADETI_SUPERADMIN_EMAIL?.trim().toLowerCase();
+  const envAdminPass = process.env.CERCADETI_SUPERADMIN_PASSWORD?.trim();
+  if (envAdminEmail) {
+    const existing = db
+      .prepare("SELECT id FROM users WHERE lower(email) = ?")
+      .get(envAdminEmail) as { id: string } | undefined;
+    if (existing) {
+      db.prepare("UPDATE users SET is_superadmin = 1, email_verified = 1 WHERE id = ?").run(
+        existing.id
+      );
+      if (envAdminPass) {
+        db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
+          hashPassword(envAdminPass),
+          existing.id
+        );
+      }
+    } else if (envAdminPass) {
+      db.prepare(
+        `INSERT INTO users (id, auth_provider_id, display_name, email, password_hash, email_verified, is_superadmin)
+         VALUES ('usr_superadmin_env', ?, 'Superadmin CercaDeTi', ?, ?, 1, 1)`
+      ).run(`local:${envAdminEmail}`, envAdminEmail, hashPassword(envAdminPass));
+    }
+  }
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -169,6 +234,7 @@ export function getDb(): DatabaseSync {
     }
     const db = new DatabaseSync(DB_PATH);
     db.exec(SCHEMA_SQL);
+    ensureAuthSchemaMigrations(db);
     if (process.env.CERCADETI_SKIP_SEED !== "1") {
       seedDatabaseIfEmpty(db, getUploadsDir());
     }
@@ -179,5 +245,6 @@ export function getDb(): DatabaseSync {
 
 export function resetDbForTests(db: DatabaseSync) {
   db.exec(SCHEMA_SQL);
+  ensureAuthSchemaMigrations(db);
   globalThis.__cercadetiDb = db;
 }
