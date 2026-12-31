@@ -7,10 +7,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { assertGroupMember } from "@/lib/privacy";
 import { emitGroupEvent } from "@/lib/realtime";
-
-function getOrigin(request: NextRequest): string {
-  return request.nextUrl.origin || "http://localhost:3000";
-}
+import { getPublicOrigin } from "@/lib/url";
 
 export async function GET(
   request: NextRequest,
@@ -59,7 +56,7 @@ export async function GET(
     created_at: string;
   }>;
 
-  const origin = getOrigin(request);
+  const origin = getPublicOrigin(request);
   const now = Date.now();
 
   const invitations: InvitationDTO[] = rows.map((row) => {
@@ -136,7 +133,7 @@ export async function POST(
     expiresAt
   );
 
-  const origin = getOrigin(request);
+  const origin = getPublicOrigin(request);
   const inviteUrl = `${origin}/invite/${token}`;
   const invitation: InvitationDTO = {
     id,

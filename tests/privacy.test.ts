@@ -12,6 +12,7 @@ import {
   getVisibleAgreements,
 } from "@/lib/privacy";
 import { createSignedPhotoUrl, verifySignedPhotoParams } from "@/lib/signed-urls";
+import { getPublicOrigin } from "@/lib/url";
 import { buildWhatsAppInviteUrl } from "@shared/whatsapp";
 
 describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
@@ -134,5 +135,44 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
     expect(url.startsWith("https://wa.me/525577118822?text=")).toBe(true);
     expect(decodeURIComponent(url)).toContain("100% opcional");
     expect(decodeURIComponent(url)).toContain("http://localhost:3000/invite/abc123");
+  });
+
+  it("resolves public origin behind reverse proxies without leaking localhost", () => {
+    // 1. Standard reverse proxy headers (X-Forwarded-Host + X-Forwarded-Proto)
+    const req1 = {
+      headers: new Headers({
+        "x-forwarded-host": "cercadeti.axiacorehub.com",
+        "x-forwarded-proto": "https",
+        host: "localhost:3000",
+      }),
+      nextUrl: new URL("https://localhost:3000/api/v1/groups/grp_1/invitations"),
+    };
+    expect(getPublicOrigin(req1)).toBe("https://cercadeti.axiacorehub.com");
+
+    // 2. Proxy that overwrites Host to localhost:3000 without X-Forwarded-Host (falls back to Referer)
+    const req2 = {
+      headers: new Headers({
+        host: "localhost:3000",
+        "x-forwarded-proto": "https",
+        referer: "https://cercadeti.axiacorehub.com/groups/grp_1/invites",
+      }),
+      nextUrl: new URL("https://localhost:3000/api/v1/groups/grp_1/invitations"),
+    };
+    expect(getPublicOrigin(req2)).toBe("https://cercadeti.axiacorehub.com");
+
+    // 3. Explicit NEXT_PUBLIC_APP_URL overrides everything
+    process.env.NEXT_PUBLIC_APP_URL = "https://cercadeti.axiacorehub.com/";
+    try {
+      expect(getPublicOrigin(req2)).toBe("https://cercadeti.axiacorehub.com");
+    } finally {
+      delete process.env.NEXT_PUBLIC_APP_URL;
+    }
+
+    // 4. Local development still resolves localhost cleanly
+    const reqLocal = {
+      headers: new Headers({ host: "localhost:3000" }),
+      nextUrl: new URL("http://localhost:3000/api/v1/groups/grp_1/invitations"),
+    };
+    expect(getPublicOrigin(reqLocal)).toBe("http://localhost:3000");
   });
 });
