@@ -144,8 +144,8 @@ export default function HomePage() {
         showToast("Completa tu nombre y el nombre de tu grupo.", "error");
         return;
       }
-      if (password.length < 8) {
-        showToast("La contraseña debe tener al menos 8 caracteres.", "error");
+      if (password && password.length < 8) {
+        showToast("Si ingresas contraseña, debe tener al menos 8 caracteres.", "error");
         return;
       }
       setLoading(true);
@@ -156,7 +156,7 @@ export default function HomePage() {
           body: JSON.stringify({
             displayName: displayName.trim(),
             email: email.trim(),
-            password,
+            password: password || null,
             groupName: groupName.trim(),
           }),
         });
@@ -528,7 +528,7 @@ export default function HomePage() {
                     <div>
                       <div className="flex items-center justify-between">
                         <label htmlFor="login-password" className="block text-xs font-medium text-stone-700">
-                          Contraseña
+                          Contraseña (opcional por ahora)
                         </label>
                         {authMode === "login" ? (
                           <button
@@ -543,12 +543,11 @@ export default function HomePage() {
                       <input
                         id="login-password"
                         type="password"
-                        required
-                        minLength={authMode === "create" ? 8 : 1}
+                        minLength={authMode === "create" && password ? 8 : undefined}
                         autoComplete={authMode === "create" ? "new-password" : "current-password"}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder={authMode === "create" ? "Mínimo 8 caracteres" : "Tu contraseña"}
+                        placeholder={authMode === "create" ? "Mínimo 8 caracteres (o dejar vacío)" : "Tu contraseña (o vacío si aún no tienes)"}
                         className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
                       />
                     </div>

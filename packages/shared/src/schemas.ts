@@ -82,7 +82,10 @@ export const authRegisterSchema = z.object({
   password: z
     .string()
     .min(8, "La contraseña debe tener al menos 8 caracteres")
-    .max(128, "Contraseña demasiado larga"),
+    .max(128, "Contraseña demasiado larga")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
   phone: z.string().trim().max(30).optional(),
   groupName: z.string().trim().min(2).max(80).optional(),
   inviteToken: z.string().trim().optional(),
@@ -90,7 +93,7 @@ export const authRegisterSchema = z.object({
 
 export const authLoginSchema = z.object({
   email: z.string().trim().email("Ingresa un correo válido"),
-  password: z.string().min(1, "Ingresa tu contraseña").max(128),
+  password: z.string().max(128).optional().nullable().or(z.literal("")),
 });
 
 export const authVerifyEmailSchema = z.object({

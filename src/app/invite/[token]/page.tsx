@@ -74,7 +74,11 @@ export default function InviteLandingPage({
 
   const handleRegisterAndAccept = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password) return;
+    if (!email.trim()) return;
+    if (authMode === "register" && password && password.length < 8) {
+      showToast("Si ingresas contraseña, debe tener al menos 8 caracteres.", "error");
+      return;
+    }
     setSubmitting(true);
     setDevVerifyUrl(null);
     try {
@@ -84,7 +88,7 @@ export default function InviteLandingPage({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: email.trim(),
-            password,
+            password: password || null,
             displayName: displayName.trim(),
             phone: phone.trim() || undefined,
             inviteToken: token,
@@ -315,17 +319,16 @@ export default function InviteLandingPage({
                   </div>
                   <div>
                     <label htmlFor="invite-password" className="block text-xs font-medium text-stone-700">
-                      Contraseña
+                      Contraseña (opcional por ahora)
                     </label>
                     <input
                       id="invite-password"
                       type="password"
-                      required
-                      minLength={authMode === "register" ? 8 : 1}
+                      minLength={authMode === "register" && password ? 8 : undefined}
                       autoComplete={authMode === "register" ? "new-password" : "current-password"}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder={authMode === "register" ? "Mínimo 8 caracteres" : "Tu contraseña"}
+                      placeholder={authMode === "register" ? "Mínimo 8 caracteres (o dejar vacío)" : "Tu contraseña (o vacío si aún no tienes)"}
                       className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
                     />
                   </div>

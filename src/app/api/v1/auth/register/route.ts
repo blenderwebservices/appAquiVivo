@@ -19,7 +19,8 @@ export async function POST(request: NextRequest) {
 
     const db = getDb();
     const emailNormalized = parsed.data.email.toLowerCase();
-    const passwordHash = hashPassword(parsed.data.password);
+    const rawPassword = parsed.data.password?.trim() ? parsed.data.password : null;
+    const passwordHash = rawPassword ? hashPassword(rawPassword) : null;
 
     const existing = db
       .prepare("SELECT id, email_verified FROM users WHERE lower(email) = ?")
