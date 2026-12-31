@@ -7,7 +7,8 @@ import {
   ShieldCheck,
   Check,
   ImagePlus,
-  Settings2,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import type { DirectoryMemberDTO, PhotoDTO } from "@shared/types";
 import { Avatar } from "@/components/Avatar";
@@ -63,10 +64,15 @@ export default function PhotosPage({
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
 
-  // Edit blocks modal (owner only)
-  const [editBlocksPhoto, setEditBlocksPhoto] = useState<PhotoDTO | null>(null);
+  // Edit photo modal (owner only: caption + blocks)
+  const [editPhoto, setEditPhoto] = useState<PhotoDTO | null>(null);
+  const [editCaption, setEditCaption] = useState("");
   const [editBlockedIds, setEditBlockedIds] = useState<string[]>([]);
-  const [savingBlocks, setSavingBlocks] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Delete confirmation modal (owner only)
+  const [deletePhoto, setDeletePhoto] = useState<PhotoDTO | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadData = useCallback(async () => {
     const [photosRes, dirRes] = await Promise.all([
@@ -159,29 +165,55 @@ export default function PhotosPage({
     }
   };
 
-  const openEditBlocks = (photo: PhotoDTO) => {
-    setEditBlocksPhoto(photo);
+  const openEditPhoto = (photo: PhotoDTO) => {
+    setEditPhoto(photo);
+    setEditCaption(photo.caption ?? "");
     setEditBlockedIds(photo.blockedUserIds ?? []);
   };
 
-  const handleSaveBlocks = async () => {
-    if (!editBlocksPhoto) return;
-    setSavingBlocks(true);
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editPhoto) return;
+    setSavingEdit(true);
     try {
-      const res = await fetch(`/api/v1/photos/${editBlocksPhoto.id}/blocks`, {
+      const res = await fetch(`/api/v1/photos/${editPhoto.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ blockedUserIds: editBlockedIds }),
+        body: JSON.stringify({
+          caption: editCaption.trim() || null,
+          blockedUserIds: editBlockedIds,
+        }),
       });
       if (res.ok) {
-        setEditBlocksPhoto(null);
-        showToast("Lista de bloqueo actualizada al instante.");
+        setEditPhoto(null);
+        setLightboxPhoto(null);
+        showToast("Foto y permisos actualizados al instante.");
         await loadData();
       } else {
-        showToast("No se pudo actualizar el bloqueo.", "error");
+        showToast("No se pudieron guardar los cambios.", "error");
       }
     } finally {
-      setSavingBlocks(false);
+      setSavingEdit(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletePhoto) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/v1/photos/${deletePhoto.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setDeletePhoto(null);
+        setLightboxPhoto(null);
+        showToast("Foto eliminada de forma permanente.");
+        await loadData();
+      } else {
+        showToast("No se pudo eliminar la foto.", "error");
+      }
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -262,13 +294,20 @@ export default function PhotosPage({
                 ) : null}
 
                 {photo.isOwner ? (
-                  <div className="pt-1">
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => openEditBlocks(photo)}
+                      onClick={() => openEditPhoto(photo)}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100"
                     >
-                      <Settings2 className="h-3.5 w-3.5" /> Editar bloqueos
+                      <Pencil className="h-3.5 w-3.5" /> Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletePhoto(photo)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Eliminar
                     </button>
                   </div>
                 ) : null}
@@ -306,9 +345,29 @@ export default function PhotosPage({
             {lightboxPhoto.caption ? (
               <p className="text-sm text-stone-800">{lightboxPhoto.caption}</p>
             ) : null}
-            <p className="inline-flex items-center gap-1.5 text-xs text-teal-800">
-              <ShieldCheck className="h-4 w-4" /> Entregada con URL firmada temporal (TTL 10 min)
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="inline-flex items-center gap-1.5 text-xs text-teal-800">
+                <ShieldCheck className="h-4 w-4" /> Entregada con URL firmada temporal (TTL 10 min)
+              </p>
+              {lightboxPhoto.isOwner ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEditPhoto(lightboxPhoto)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeletePhoto(lightboxPhoto)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Eliminar
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </ModalDialog>
@@ -418,15 +477,31 @@ export default function PhotosPage({
         </form>
       </ModalDialog>
 
-      {/* Modal: Edit Existing Photo Blocks (Owner Only) */}
+      {/* Modal: Edit Existing Photo (Owner Only: caption + blocks) */}
       <ModalDialog
-        open={Boolean(editBlocksPhoto)}
-        onClose={() => setEditBlocksPhoto(null)}
-        title="Editar bloqueos de esta foto"
-        subtitle="Los cambios aplican de inmediato, incluso sobre URLs firmadas previas."
+        open={Boolean(editPhoto)}
+        onClose={() => setEditPhoto(null)}
+        title="Editar foto y bloqueos"
+        subtitle="Actualiza la descripción o quién puede ver esta fotografía. Los cambios aplican al instante."
       >
-        <div className="space-y-4">
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <div>
+            <label htmlFor="edit-photo-caption" className="block text-sm font-medium text-stone-700">
+              Descripción
+            </label>
+            <input
+              id="edit-photo-caption"
+              type="text"
+              maxLength={300}
+              value={editCaption}
+              onChange={(e) => setEditCaption(e.target.value)}
+              placeholder="Descripción de la foto (opcional)"
+              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+            />
+          </div>
+
           <div className="space-y-2">
+            <p className="text-xs font-semibold text-stone-600">Visibilidad por integrante:</p>
             {otherMembers.map((m) => {
               const blocked = editBlockedIds.includes(m.userId);
               return (
@@ -467,18 +542,51 @@ export default function PhotosPage({
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setEditBlocksPhoto(null)}
+              onClick={() => setEditPhoto(null)}
+              className="rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-600"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={savingEdit}
+              className="rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+            >
+              {savingEdit ? "Guardando..." : "Guardar cambios"}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Modal: Confirm Delete Photo */}
+      <ModalDialog
+        open={Boolean(deletePhoto)}
+        onClose={() => setDeletePhoto(null)}
+        title="Eliminar fotografía"
+        subtitle="Esta acción eliminará la foto de forma permanente del grupo y del almacenamiento privado."
+      >
+        <div className="space-y-4">
+          {deletePhoto?.caption ? (
+            <p className="rounded-xl bg-stone-50 p-3 text-sm text-stone-700">
+              &ldquo;{deletePhoto.caption}&rdquo;
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeletePhoto(null)}
               className="rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-600"
             >
               Cancelar
             </button>
             <button
               type="button"
-              disabled={savingBlocks}
-              onClick={() => void handleSaveBlocks()}
-              className="rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+              disabled={deleting}
+              onClick={() => void handleConfirmDelete()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
             >
-              {savingBlocks ? "Guardando..." : "Guardar cambios"}
+              <Trash2 className="h-4 w-4" />
+              {deleting ? "Eliminando..." : "Eliminar foto"}
             </button>
           </div>
         </div>

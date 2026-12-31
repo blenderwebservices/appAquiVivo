@@ -76,6 +76,11 @@ export const updatePhotoBlocksSchema = z.object({
   blockedUserIds: z.array(z.string().min(1)),
 });
 
+export const updatePhotoSchema = z.object({
+  caption: z.string().trim().max(300).optional().nullable(),
+  blockedUserIds: z.array(z.string().min(1)).optional(),
+});
+
 export const authRegisterSchema = z.object({
   displayName: z.string().trim().min(2, "Ingresa tu nombre (mínimo 2 caracteres)").max(80),
   email: z.string().trim().email("Ingresa un correo válido"),
