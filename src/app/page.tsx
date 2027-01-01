@@ -19,7 +19,9 @@ import {
   KeyRound,
 } from "lucide-react";
 import type { Group, User } from "@shared/types";
+import type { EmailDeliveryFeedback } from "@/lib/mailer";
 import { Avatar } from "@/components/Avatar";
+import { EmailDeliveryNotice } from "@/components/EmailDeliveryNotice";
 import { useToast } from "@/components/ToastProvider";
 
 interface MeResponse {
@@ -51,6 +53,7 @@ export default function HomePage() {
   // Verification / Reset feedback states
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
   const [devPreviewUrl, setDevPreviewUrl] = useState<string | null>(null);
+  const [emailDelivery, setEmailDelivery] = useState<EmailDeliveryFeedback | null>(null);
   const [forgotSent, setForgotSent] = useState(false);
 
   useEffect(() => {
@@ -64,6 +67,7 @@ export default function HomePage() {
     setAuthMode(mode);
     setPendingVerificationEmail(null);
     setDevPreviewUrl(null);
+    setEmailDelivery(null);
     setForgotSent(false);
     const el = document.getElementById("empezar");
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -102,10 +106,19 @@ export default function HomePage() {
       });
       const data = await res.json();
       if (res.ok) {
-        showToast("Correo de confirmación reenviado.");
-        if (data.devVerificationUrl) {
-          setDevPreviewUrl(data.devVerificationUrl);
+        const delivery = (data.emailDelivery as EmailDeliveryFeedback | undefined) ?? null;
+        setEmailDelivery(delivery);
+        setDevPreviewUrl(data.devVerificationUrl ?? null);
+        if (delivery?.delivered) {
+          showToast("Correo de confirmación enviado con éxito vía Resend.");
+        } else {
+          showToast(
+            data.message || "No se pudo enviar el correo con Resend. Revisa el diagnóstico.",
+            "error"
+          );
         }
+      } else {
+        showToast(data.error || "No se pudo reenviar el correo.", "error");
       }
     } finally {
       setLoading(false);
@@ -116,6 +129,7 @@ export default function HomePage() {
     e.preventDefault();
     if (!email.trim()) return;
     setDevPreviewUrl(null);
+    setEmailDelivery(null);
 
     if (authMode === "forgot") {
       setLoading(true);
@@ -127,9 +141,19 @@ export default function HomePage() {
         });
         const data = await res.json();
         if (res.ok) {
+          const delivery = (data.emailDelivery as EmailDeliveryFeedback | undefined) ?? null;
+          setEmailDelivery(delivery);
           setForgotSent(true);
           if (data.devResetUrl) {
             setDevPreviewUrl(data.devResetUrl);
+          }
+          if (delivery?.delivered) {
+            showToast("Correo de recuperación enviado con éxito vía Resend.");
+          } else {
+            showToast(
+              data.message || "No se envió el correo por Resend. Revisa el diagnóstico.",
+              "error"
+            );
           }
         } else {
           showToast(data.error || "No se pudo enviar el enlace.", "error");
@@ -166,11 +190,20 @@ export default function HomePage() {
           showToast(data.error || "No se pudo completar el registro.", "error");
           return;
         }
+        const delivery = (data.emailDelivery as EmailDeliveryFeedback | undefined) ?? null;
+        setEmailDelivery(delivery);
         setPendingVerificationEmail(email.trim().toLowerCase());
         if (data.devVerificationUrl) {
           setDevPreviewUrl(data.devVerificationUrl);
         }
-        showToast("Te enviamos un correo para confirmar tu cuenta.");
+        if (delivery?.delivered) {
+          showToast("Correo de confirmación enviado con éxito vía Resend.");
+        } else {
+          showToast(
+            data.message || "El correo no se pudo enviar por Resend. Revisa el diagnóstico.",
+            "error"
+          );
+        }
       } finally {
         setLoading(false);
       }
@@ -437,12 +470,13 @@ export default function HomePage() {
                   <h2 className="text-sm font-bold">Confirma tu correo electrónico</h2>
                 </div>
                 <p className="text-xs leading-relaxed text-teal-900/80">
-                  Enviamos un enlace de confirmación a <strong>{pendingVerificationEmail}</strong>.
-                  Ábrelo para activar tu cuenta y acceder a tu grupo.
+                  Cuenta pendiente de confirmación para <strong>{pendingVerificationEmail}</strong>.
+                  Abre el enlace enviado para activar tu cuenta y acceder a tu grupo.
                 </p>
+                <EmailDeliveryNotice delivery={emailDelivery} />
                 {devPreviewUrl ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-                    <p className="font-semibold">Modo desarrollo (sin SMTP configurado):</p>
+                  <div className="rounded-xl border border-stone-200 bg-white/90 p-3 text-xs text-stone-800">
+                    <p className="font-semibold">Enlace directo de respaldo (entorno local):</p>
                     <Link href={devPreviewUrl} className="mt-1 inline-block break-all font-semibold text-teal-800 underline">
                       Confirmar correo ahora
                     </Link>
@@ -455,7 +489,7 @@ export default function HomePage() {
                     onClick={() => void handleResendVerification()}
                     className="text-xs font-semibold text-teal-800 underline hover:text-teal-950"
                   >
-                    Reenviar correo de confirmación
+                    {loading ? "Enviando..." : "Reenviar correo de confirmación"}
                   </button>
                   <button
                     type="button"
@@ -470,27 +504,37 @@ export default function HomePage() {
               <div className="mt-5 space-y-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
                 <div className="flex items-center gap-2 text-teal-900">
                   <KeyRound className="h-5 w-5 shrink-0" />
-                  <h2 className="text-sm font-bold">Revisa tu correo</h2>
+                  <h2 className="text-sm font-bold">Estado de recuperación de contraseña</h2>
                 </div>
-                <p className="text-xs leading-relaxed text-teal-900/80">
-                  Si el correo está registrado, enviamos instrucciones para restablecer tu
-                  contraseña (válido por 1 hora).
-                </p>
+                <EmailDeliveryNotice delivery={emailDelivery} />
                 {devPreviewUrl ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-                    <p className="font-semibold">Modo desarrollo (sin SMTP configurado):</p>
+                  <div className="rounded-xl border border-stone-200 bg-white/90 p-3 text-xs text-stone-800">
+                    <p className="font-semibold">Enlace directo de respaldo (entorno local):</p>
                     <Link href={devPreviewUrl} className="mt-1 inline-block break-all font-semibold text-teal-800 underline">
                       Restablecer contraseña ahora
                     </Link>
                   </div>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => jumpToStart("login")}
-                  className="text-xs font-semibold text-teal-800 underline"
-                >
-                  Volver a iniciar sesión
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotSent(false);
+                      setEmailDelivery(null);
+                      setDevPreviewUrl(null);
+                    }}
+                    className="text-xs font-semibold text-teal-800 underline"
+                  >
+                    Intentar con otro correo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jumpToStart("login")}
+                    className="text-xs font-semibold text-stone-600 hover:text-stone-900"
+                  >
+                    Volver a iniciar sesión
+                  </button>
+                </div>
               </div>
             ) : (
               <>

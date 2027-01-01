@@ -13,8 +13,12 @@ import {
   CheckCircle2,
   Clock,
   HeartHandshake,
+  Send,
+  Mail,
 } from "lucide-react";
+import type { EmailDeliveryFeedback } from "@/lib/mailer";
 import { Avatar } from "@/components/Avatar";
+import { EmailDeliveryNotice } from "@/components/EmailDeliveryNotice";
 import { ModalDialog } from "@/components/ModalDialog";
 import { useToast } from "@/components/ToastProvider";
 
@@ -53,6 +57,17 @@ export default function SuperadminPage() {
   const [query, setQuery] = useState("");
   const [acting, setActing] = useState(false);
 
+  // Resend Diagnostic Panel
+  const [mailerConfig, setMailerConfig] = useState<{
+    resendConfigured: boolean;
+    resendKeyPrefix: string | null;
+    fromAddress: string;
+    webhookConfigured: boolean;
+  } | null>(null);
+  const [testEmailTo, setTestEmailTo] = useState("");
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [testDelivery, setTestDelivery] = useState<EmailDeliveryFeedback | null>(null);
+
   // Permissions Modal
   const [permOpen, setPermOpen] = useState(false);
   const [permUser, setPermUser] = useState<AdminUserRow | null>(null);
@@ -72,12 +87,47 @@ export default function SuperadminPage() {
       const data = (await res.json()) as { users: AdminUserRow[] };
       setUsers(data.users);
       setAuthorized(true);
+      fetch("/api/v1/admin/test-email", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((cfg) => {
+          if (cfg?.config) setMailerConfig(cfg.config);
+        })
+        .catch(() => {});
     }
   }, []);
 
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
+
+  const handleSendTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!testEmailTo.trim()) return;
+    setTestingEmail(true);
+    setTestDelivery(null);
+    try {
+      const res = await fetch("/api/v1/admin/test-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: testEmailTo.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "No se pudo ejecutar la prueba.", "error");
+        return;
+      }
+      if (data.config) setMailerConfig(data.config);
+      const delivery = (data.emailDelivery as EmailDeliveryFeedback | undefined) ?? null;
+      setTestDelivery(delivery);
+      if (delivery?.delivered) {
+        showToast("Correo de prueba enviado con éxito vía Resend.");
+      } else {
+        showToast("Falló el envío de prueba por Resend. Revisa el diagnóstico.", "error");
+      }
+    } finally {
+      setTestingEmail(false);
+    }
+  };
 
   const handleImpersonate = async (userId: string) => {
     setActing(true);
@@ -234,6 +284,72 @@ export default function SuperadminPage() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 md:px-8">
+        {/* Resend Live Diagnostic Card */}
+        {authorized ? (
+          <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+                  <Mail className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-stone-900">
+                    Diagnóstico y prueba de envío Resend
+                  </h2>
+                  <p className="text-xs text-stone-600">
+                    Verifica en tiempo real si el servidor detecta <code className="text-[11px]">RESEND_API_KEY</code>{" "}
+                    y si tu dominio remitente está autorizado por Resend.
+                  </p>
+                </div>
+              </div>
+
+              {mailerConfig ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold ${
+                      mailerConfig.resendConfigured
+                        ? "bg-emerald-50 text-emerald-800"
+                        : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    {mailerConfig.resendConfigured
+                      ? `API Key activa (${mailerConfig.resendKeyPrefix})`
+                      : "RESEND_API_KEY no detectada"}
+                  </span>
+                  <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 font-mono text-[11px] text-stone-700">
+                    {mailerConfig.fromAddress}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+
+            <form onSubmit={handleSendTestEmail} className="flex flex-col gap-2.5 sm:flex-row">
+              <label htmlFor="admin-test-email" className="sr-only">
+                Correo destinatario de prueba
+              </label>
+              <input
+                id="admin-test-email"
+                type="email"
+                required
+                value={testEmailTo}
+                onChange={(e) => setTestEmailTo(e.target.value)}
+                placeholder="Escribe tu correo real para probar Resend..."
+                className="min-h-10 flex-1 rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+              />
+              <button
+                type="submit"
+                disabled={testingEmail}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {testingEmail ? "Enviando prueba..." : "Enviar prueba por Resend"}
+              </button>
+            </form>
+
+            <EmailDeliveryNotice delivery={testDelivery} />
+          </section>
+        ) : null}
+
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-xl font-bold text-stone-900">Usuarios registrados ({users.length})</h2>

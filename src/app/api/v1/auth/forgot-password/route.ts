@@ -3,7 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { authForgotPasswordSchema } from "@shared/schemas";
 import { getDb } from "@/lib/db";
 import { generateOpaqueToken } from "@/lib/passwords";
-import { buildPasswordResetEmailContent, sendTransactionalEmail } from "@/lib/mailer";
+import {
+  buildPasswordResetEmailContent,
+  sendTransactionalEmail,
+  type EmailDeliveryFeedback,
+} from "@/lib/mailer";
 import { getPublicOrigin } from "@/lib/url";
 
 export async function POST(request: NextRequest) {
@@ -23,8 +27,26 @@ export async function POST(request: NextRequest) {
       | undefined;
 
     let devResetUrl: string | undefined;
+    let emailDelivery: EmailDeliveryFeedback;
 
-    if (user && !user.auth_provider_id?.startsWith("demo:")) {
+    if (!user) {
+      emailDelivery = {
+        attempted: false,
+        delivered: false,
+        provider: "none",
+        recipient: emailNormalized,
+        skippedReason: `No existe ninguna cuenta registrada con ${emailNormalized} en CercaDeTi, por lo que no se realizó ningún envío a Resend.`,
+      };
+    } else if (user.auth_provider_id?.startsWith("demo:")) {
+      emailDelivery = {
+        attempted: false,
+        delivered: false,
+        provider: "none",
+        recipient: emailNormalized,
+        skippedReason:
+          "Este correo pertenece a un personaje ficticio de la demo interactiva y no utiliza envío de correos por Resend.",
+      };
+    } else {
       const { rawToken, tokenHash } = generateOpaqueToken();
       const tokenId = `prt_${crypto.randomBytes(8).toString("hex")}`;
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
@@ -47,12 +69,27 @@ export async function POST(request: NextRequest) {
         ...emailPayload,
       });
       devResetUrl = mailResult.devPreviewUrl;
+      emailDelivery = {
+        attempted: true,
+        delivered: mailResult.delivered,
+        provider: mailResult.provider,
+        fromAddress: mailResult.fromAddress,
+        recipient: emailNormalized,
+        messageId: mailResult.messageId,
+        errorStatus: mailResult.errorStatus,
+        errorCode: mailResult.errorCode,
+        errorMessage: mailResult.errorMessage,
+        diagnosticHint: mailResult.diagnosticHint,
+      };
     }
 
     return NextResponse.json({
       ok: true,
-      message:
-        "Si el correo está registrado, enviamos un enlace para restablecer tu contraseña.",
+      message: emailDelivery.delivered
+        ? "Enlace de recuperación enviado con éxito vía Resend."
+        : emailDelivery.skippedReason ||
+          "No se pudo enviar el correo de recuperación por Resend.",
+      emailDelivery,
       devResetUrl,
     });
   } catch {

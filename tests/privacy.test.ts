@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +19,7 @@ import { getDb } from "@/lib/db";
 import { buildWhatsAppInviteUrl } from "@shared/whatsapp";
 import { NextRequest } from "next/server";
 import { POST as changePasswordPost } from "@/app/api/v1/auth/change-password/route";
+import { getMailerConfigStatus, sendTransactionalEmail } from "@/lib/mailer";
 
 describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
   beforeEach(() => {
@@ -282,5 +283,70 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
       })
     );
     expect(demoRes.status).toBe(403);
+  });
+
+  it("reports Resend delivery success, strips quoted env vars, and surfaces Resend API errors", async () => {
+    const prevKey = process.env.RESEND_API_KEY;
+    const prevFrom = process.env.CERCADETI_EMAIL_FROM;
+    const origFetch = globalThis.fetch;
+
+    try {
+      process.env.RESEND_API_KEY = '"re_test_1234567890"';
+      process.env.CERCADETI_EMAIL_FROM = '"CercaDeTi <no-reply@solutions-factory-studio.app>"';
+
+      const cfg = getMailerConfigStatus();
+      expect(cfg.resendConfigured).toBe(true);
+      expect(cfg.fromAddress).toBe("CercaDeTi <no-reply@solutions-factory-studio.app>");
+
+      // 1. Simulated Resend 403 domain not verified
+      globalThis.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            statusCode: 403,
+            name: "validation_error",
+            message: "The solutions-factory-studio.app domain is not verified.",
+          }),
+          { status: 403, headers: { "content-type": "application/json" } }
+        )
+      );
+
+      const failRes = await sendTransactionalEmail({
+        to: "ana@ejemplo.mx",
+        subject: "Prueba",
+        html: "<p>Hola</p>",
+        text: "Hola",
+      });
+      expect(failRes.delivered).toBe(false);
+      expect(failRes.provider).toBe("resend");
+      expect(failRes.errorStatus).toBe(403);
+      expect(failRes.errorCode).toBe("validation_error");
+      expect(failRes.errorMessage).toContain("domain is not verified");
+      expect(failRes.diagnosticHint).toContain("Verified");
+
+      // 2. Simulated Resend 200 OK
+      globalThis.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "msg_resend_ok_01" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+
+      const okRes = await sendTransactionalEmail({
+        to: "ana@ejemplo.mx",
+        subject: "Prueba",
+        html: "<p>Hola</p>",
+        text: "Hola",
+      });
+      expect(okRes.delivered).toBe(true);
+      expect(okRes.provider).toBe("resend");
+      expect(okRes.messageId).toBe("msg_resend_ok_01");
+      expect(okRes.fromAddress).toBe("CercaDeTi <no-reply@solutions-factory-studio.app>");
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevKey;
+      if (prevFrom === undefined) delete process.env.CERCADETI_EMAIL_FROM;
+      else process.env.CERCADETI_EMAIL_FROM = prevFrom;
+    }
   });
 });

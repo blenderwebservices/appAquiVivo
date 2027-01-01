@@ -3,7 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { authResendVerificationSchema } from "@shared/schemas";
 import { getDb } from "@/lib/db";
 import { generateOpaqueToken } from "@/lib/passwords";
-import { buildVerificationEmailContent, sendTransactionalEmail } from "@/lib/mailer";
+import {
+  buildVerificationEmailContent,
+  sendTransactionalEmail,
+  type EmailDeliveryFeedback,
+} from "@/lib/mailer";
 import { getPublicOrigin } from "@/lib/url";
 
 export async function POST(request: NextRequest) {
@@ -23,8 +27,27 @@ export async function POST(request: NextRequest) {
       | undefined;
 
     let devVerificationUrl: string | undefined;
+    let emailDelivery: EmailDeliveryFeedback;
 
-    if (user && user.email_verified === 0) {
+    if (!user) {
+      emailDelivery = {
+        attempted: false,
+        delivered: false,
+        provider: "none",
+        recipient: emailNormalized,
+        skippedReason:
+          "No existe ninguna cuenta registrada con ese correo todavía. Primero crea tu cuenta en «Crear mi grupo».",
+      };
+    } else if (user.email_verified === 1) {
+      emailDelivery = {
+        attempted: false,
+        delivered: false,
+        provider: "none",
+        recipient: emailNormalized,
+        skippedReason:
+          "Este correo ya fue confirmado anteriormente. Puedes iniciar sesión directamente.",
+      };
+    } else {
       const { rawToken, tokenHash } = generateOpaqueToken();
       const tokenId = `evt_${crypto.randomBytes(8).toString("hex")}`;
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -50,12 +73,27 @@ export async function POST(request: NextRequest) {
         ...emailPayload,
       });
       devVerificationUrl = mailResult.devPreviewUrl;
+      emailDelivery = {
+        attempted: true,
+        delivered: mailResult.delivered,
+        provider: mailResult.provider,
+        fromAddress: mailResult.fromAddress,
+        recipient: emailNormalized,
+        messageId: mailResult.messageId,
+        errorStatus: mailResult.errorStatus,
+        errorCode: mailResult.errorCode,
+        errorMessage: mailResult.errorMessage,
+        diagnosticHint: mailResult.diagnosticHint,
+      };
     }
 
     return NextResponse.json({
       ok: true,
-      message:
-        "Si la cuenta existe y está pendiente de confirmar, enviamos un nuevo correo de verificación.",
+      message: emailDelivery.delivered
+        ? "Correo de confirmación enviado con éxito vía Resend."
+        : emailDelivery.skippedReason ||
+          "No se pudo enviar el correo por Resend. Revisa el diagnóstico.",
+      emailDelivery,
       devVerificationUrl,
     });
   } catch {

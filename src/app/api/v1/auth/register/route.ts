@@ -3,7 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { authRegisterSchema } from "@shared/schemas";
 import { getDb } from "@/lib/db";
 import { generateOpaqueToken, hashPassword } from "@/lib/passwords";
-import { buildVerificationEmailContent, sendTransactionalEmail } from "@/lib/mailer";
+import {
+  buildVerificationEmailContent,
+  sendTransactionalEmail,
+  type EmailDeliveryFeedback,
+} from "@/lib/mailer";
 import { getPublicOrigin } from "@/lib/url";
 
 export async function POST(request: NextRequest) {
@@ -35,6 +39,9 @@ export async function POST(request: NextRequest) {
 
     let userId: string;
     const displayName = parsed.data.displayName.trim();
+    const { rawToken, tokenHash } = generateOpaqueToken();
+    const tokenId = `evt_${crypto.randomBytes(8).toString("hex")}`;
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
     db.exec("BEGIN");
     try {
@@ -88,10 +95,6 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      const { rawToken, tokenHash } = generateOpaqueToken();
-      const tokenId = `evt_${crypto.randomBytes(8).toString("hex")}`;
-      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-
       db.prepare("DELETE FROM email_verification_tokens WHERE user_id = ? AND used_at IS NULL").run(
         userId
       );
@@ -100,33 +103,48 @@ export async function POST(request: NextRequest) {
       ).run(tokenId, userId, tokenHash, expiresAt);
 
       db.exec("COMMIT");
-
-      const origin = getPublicOrigin(request);
-      const inviteQuery = parsed.data.inviteToken
-        ? `&inviteToken=${encodeURIComponent(parsed.data.inviteToken)}`
-        : "";
-      const verifyUrl = `${origin}/verify-email?token=${encodeURIComponent(rawToken)}${inviteQuery}`;
-
-      const emailPayload = buildVerificationEmailContent({ displayName, verifyUrl });
-      const mailResult = await sendTransactionalEmail({
-        to: emailNormalized,
-        ...emailPayload,
-      });
-
-      return NextResponse.json(
-        {
-          ok: true,
-          requiresVerification: true,
-          message:
-            "Te enviamos un correo de confirmación. Revisa tu bandeja para activar tu cuenta.",
-          devVerificationUrl: mailResult.devPreviewUrl,
-        },
-        { status: 201 }
-      );
     } catch (err) {
       db.exec("ROLLBACK");
       throw err;
     }
+
+    const origin = getPublicOrigin(request);
+    const inviteQuery = parsed.data.inviteToken
+      ? `&inviteToken=${encodeURIComponent(parsed.data.inviteToken)}`
+      : "";
+    const verifyUrl = `${origin}/verify-email?token=${encodeURIComponent(rawToken)}${inviteQuery}`;
+
+    const emailPayload = buildVerificationEmailContent({ displayName, verifyUrl });
+    const mailResult = await sendTransactionalEmail({
+      to: emailNormalized,
+      ...emailPayload,
+    });
+
+    const emailDelivery: EmailDeliveryFeedback = {
+      attempted: true,
+      delivered: mailResult.delivered,
+      provider: mailResult.provider,
+      fromAddress: mailResult.fromAddress,
+      recipient: emailNormalized,
+      messageId: mailResult.messageId,
+      errorStatus: mailResult.errorStatus,
+      errorCode: mailResult.errorCode,
+      errorMessage: mailResult.errorMessage,
+      diagnosticHint: mailResult.diagnosticHint,
+    };
+
+    return NextResponse.json(
+      {
+        ok: true,
+        requiresVerification: true,
+        message: mailResult.delivered
+          ? "Correo de confirmación enviado con éxito vía Resend."
+          : "Tu cuenta quedó creada, pero el envío del correo por Resend falló. Revisa el diagnóstico abajo.",
+        emailDelivery,
+        devVerificationUrl: mailResult.devPreviewUrl,
+      },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json({ error: "No se pudo completar el registro." }, { status: 500 });
   }

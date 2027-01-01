@@ -12,6 +12,8 @@ import {
   ArrowRight,
 } from "lucide-react";
 import type { InvitationPublicDTO, User } from "@shared/types";
+import type { EmailDeliveryFeedback } from "@/lib/mailer";
+import { EmailDeliveryNotice } from "@/components/EmailDeliveryNotice";
 import { useToast } from "@/components/ToastProvider";
 
 export default function InviteLandingPage({
@@ -34,6 +36,7 @@ export default function InviteLandingPage({
   const [submitting, setSubmitting] = useState(false);
   const [pendingVerifyEmail, setPendingVerifyEmail] = useState<string | null>(null);
   const [devVerifyUrl, setDevVerifyUrl] = useState<string | null>(null);
+  const [emailDelivery, setEmailDelivery] = useState<EmailDeliveryFeedback | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -72,6 +75,36 @@ export default function InviteLandingPage({
     }
   };
 
+  const handleResendInviteVerification = async () => {
+    if (!pendingVerifyEmail) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/v1/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: pendingVerifyEmail, inviteToken: token }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        const delivery = (data.emailDelivery as EmailDeliveryFeedback | undefined) ?? null;
+        setEmailDelivery(delivery);
+        setDevVerifyUrl(data.devVerificationUrl ?? null);
+        if (delivery?.delivered) {
+          showToast("Correo de confirmación enviado con éxito vía Resend.");
+        } else {
+          showToast(
+            data.message || "No se pudo enviar el correo por Resend. Revisa el diagnóstico.",
+            "error"
+          );
+        }
+      } else {
+        showToast(data.error || "No se pudo reenviar el correo.", "error");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleRegisterAndAccept = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
@@ -81,6 +114,7 @@ export default function InviteLandingPage({
     }
     setSubmitting(true);
     setDevVerifyUrl(null);
+    setEmailDelivery(null);
     try {
       if (authMode === "register") {
         const regRes = await fetch("/api/v1/auth/register", {
@@ -99,11 +133,20 @@ export default function InviteLandingPage({
           showToast(regData.error || "Revisa tus datos de registro.", "error");
           return;
         }
+        const delivery = (regData.emailDelivery as EmailDeliveryFeedback | undefined) ?? null;
+        setEmailDelivery(delivery);
         setPendingVerifyEmail(email.trim().toLowerCase());
         if (regData.devVerificationUrl) {
           setDevVerifyUrl(regData.devVerificationUrl);
         }
-        showToast("Confirma tu correo para activar tu cuenta y unirte al grupo.");
+        if (delivery?.delivered) {
+          showToast("Correo de confirmación enviado con éxito vía Resend.");
+        } else {
+          showToast(
+            regData.message || "No se pudo enviar el correo por Resend. Revisa el diagnóstico.",
+            "error"
+          );
+        }
         return;
       }
 
@@ -235,27 +278,39 @@ export default function InviteLandingPage({
               <div className="space-y-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
                 <p className="text-sm font-bold text-teal-900">Confirma tu correo para unirte</p>
                 <p className="text-xs leading-relaxed text-teal-900/80">
-                  Enviamos un enlace de confirmación a <strong>{pendingVerifyEmail}</strong>. Al
+                  Cuenta pendiente de confirmación para <strong>{pendingVerifyEmail}</strong>. Al
                   confirmarlo volverás automáticamente para aceptar esta invitación.
                 </p>
+                <EmailDeliveryNotice delivery={emailDelivery} />
                 {devVerifyUrl ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-                    <p className="font-semibold">Modo desarrollo (sin SMTP):</p>
+                  <div className="rounded-xl border border-stone-200 bg-white/90 p-3 text-xs text-stone-800">
+                    <p className="font-semibold">Enlace directo de respaldo (entorno local):</p>
                     <Link href={devVerifyUrl} className="mt-1 inline-block break-all font-semibold text-teal-800 underline">
                       Confirmar correo ahora
                     </Link>
                   </div>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendingVerifyEmail(null);
-                    setAuthMode("login");
-                  }}
-                  className="text-xs font-semibold text-teal-800 underline"
-                >
-                  Ya confirmé mi correo, iniciar sesión
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleResendInviteVerification()}
+                    className="text-xs font-semibold text-teal-800 underline"
+                  >
+                    {submitting ? "Enviando..." : "Reenviar correo de confirmación"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingVerifyEmail(null);
+                      setEmailDelivery(null);
+                      setAuthMode("login");
+                    }}
+                    className="text-xs font-semibold text-stone-600 hover:text-stone-900"
+                  >
+                    Ya confirmé mi correo, iniciar sesión
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="space-y-4">
