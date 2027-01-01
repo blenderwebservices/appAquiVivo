@@ -366,15 +366,33 @@ export function GroupShell({
         ) : null}
         {/* Mobile Header */}
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-white">
               <HeartHandshake className="h-4 w-4" />
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-stone-900">
-                {currentGroup?.name ?? "CercaDeTi"}
-              </p>
-              <p className="truncate text-[11px] text-stone-500">
+            <div className="min-w-0 flex-1">
+              {session?.groups && session.groups.length > 0 ? (
+                <div className="relative inline-flex max-w-full items-center">
+                  <select
+                    aria-label="Cambiar grupo activo"
+                    value={groupId}
+                    onChange={(e) => router.push(`/groups/${e.target.value}/directory`)}
+                    className="w-full appearance-none truncate rounded-lg bg-stone-100/80 py-1 pr-6 pl-2 text-sm font-bold text-stone-900 outline-none focus:ring-2 focus:ring-teal-600/30"
+                  >
+                    {session.groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-stone-600" />
+                </div>
+              ) : (
+                <p className="truncate text-sm font-bold text-stone-900">
+                  {currentGroup?.name ?? "CercaDeTi"}
+                </p>
+              )}
+              <p className="truncate pl-0.5 text-[11px] text-stone-500">
                 {session?.user?.display_name ?? ""}
               </p>
             </div>
