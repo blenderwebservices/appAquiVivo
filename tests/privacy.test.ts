@@ -349,4 +349,39 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
       else process.env.CERCADETI_EMAIL_FROM = prevFrom;
     }
   });
+
+  it("handles CERCADETI_SUPERADMIN_EMAIL updates without PRIMARY KEY collision and seeds demo users reliably", () => {
+    const prevEmail = process.env.CERCADETI_SUPERADMIN_EMAIL;
+    const prevPass = process.env.CERCADETI_SUPERADMIN_PASSWORD;
+
+    try {
+      const freshDb = new DatabaseSync(":memory:");
+
+      // 1. First boot with initial superadmin email creates usr_superadmin_env
+      process.env.CERCADETI_SUPERADMIN_EMAIL = "old-admin@cercadeti.com";
+      process.env.CERCADETI_SUPERADMIN_PASSWORD = "InitialPassword123!";
+      resetDbForTests(freshDb);
+
+      // 2. Seed still populates all 5 demo users even though users count was already 1
+      seedDatabaseIfEmpty(freshDb, path.join(os.tmpdir(), "cercadeti-test-uploads-2"));
+      expect(listDemoUsers().length).toBe(5);
+
+      // 3. Changing CERCADETI_SUPERADMIN_EMAIL on subsequent restart updates usr_superadmin_env without UNIQUE constraint crash
+      process.env.CERCADETI_SUPERADMIN_EMAIL = "admin@cercadeti.com";
+      process.env.CERCADETI_SUPERADMIN_PASSWORD = "UpdatedPassword123!";
+      expect(() => resetDbForTests(freshDb)).not.toThrow();
+
+      const updatedRow = freshDb
+        .prepare("SELECT email, is_superadmin, email_verified FROM users WHERE id = 'usr_superadmin_env'")
+        .get() as { email: string; is_superadmin: number; email_verified: number };
+      expect(updatedRow.email).toBe("admin@cercadeti.com");
+      expect(updatedRow.is_superadmin).toBe(1);
+      expect(updatedRow.email_verified).toBe(1);
+    } finally {
+      if (prevEmail === undefined) delete process.env.CERCADETI_SUPERADMIN_EMAIL;
+      else process.env.CERCADETI_SUPERADMIN_EMAIL = prevEmail;
+      if (prevPass === undefined) delete process.env.CERCADETI_SUPERADMIN_PASSWORD;
+      else process.env.CERCADETI_SUPERADMIN_PASSWORD = prevPass;
+    }
+  });
 });

@@ -1,17 +1,77 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { seedDatabaseIfEmpty } from "./seed";
 import { hashPassword } from "./passwords";
 
-const DATA_DIR = process.env.CERCADETI_DATA_DIR || path.join(process.cwd(), "data");
-const DB_PATH = process.env.CERCADETI_DB_PATH || path.join(DATA_DIR, "cercadeti.db");
+function cleanEnvValue(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  const unquoted = trimmed.replace(/^["']|["']$/g, "").trim();
+  return unquoted || undefined;
+}
+
+let resolvedDataDir: string | null = null;
+let resolvedDataDirStrategy: "env" | "cwd" | "home" | "tmp" = "cwd";
+
+function isDirWritable(dir: string): boolean {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, `.write-probe-${process.pid}-${Date.now()}`);
+    fs.writeFileSync(probe, "ok");
+    fs.unlinkSync(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function getDataDir(): string {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (resolvedDataDir) return resolvedDataDir;
+
+  const envDir = cleanEnvValue(process.env.CERCADETI_DATA_DIR);
+  const candidates: Array<{ dir: string; strategy: "env" | "cwd" | "home" | "tmp" }> = [];
+
+  if (envDir) {
+    candidates.push({ dir: envDir, strategy: "env" });
   }
-  return DATA_DIR;
+  candidates.push({ dir: path.join(process.cwd(), "data"), strategy: "cwd" });
+
+  try {
+    const home = os.homedir();
+    if (home) {
+      candidates.push({ dir: path.join(home, ".cercadeti-data"), strategy: "home" });
+    }
+  } catch {
+    // ignore homedir lookup errors
+  }
+
+  candidates.push({ dir: path.join(os.tmpdir(), "cercadeti-data"), strategy: "tmp" });
+
+  for (const candidate of candidates) {
+    if (isDirWritable(candidate.dir)) {
+      if (candidate.strategy !== "cwd" && candidate.strategy !== "env") {
+        console.warn(
+          `[db] Directorio ./data no tiene permisos de escritura; usando respaldo escribible (${candidate.strategy}): ${candidate.dir}`
+        );
+      }
+      resolvedDataDir = candidate.dir;
+      resolvedDataDirStrategy = candidate.strategy;
+      return candidate.dir;
+    }
+  }
+
+  // Last resort fallback
+  const fallback = path.join(os.tmpdir(), "cercadeti-data");
+  resolvedDataDir = fallback;
+  resolvedDataDirStrategy = "tmp";
+  return fallback;
+}
+
+export function getDataDirStrategy(): string {
+  getDataDir();
+  return resolvedDataDirStrategy;
 }
 
 export function getUploadsDir(): string {
@@ -24,7 +84,7 @@ export function getUploadsDir(): string {
 
 const SCHEMA_SQL = `
 PRAGMA foreign_keys = ON;
-PRAGMA journal_mode = WAL;
+PRAGMA busy_timeout = 5000;
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -181,6 +241,18 @@ CREATE INDEX IF NOT EXISTS idx_email_verif_user ON email_verification_tokens(use
 CREATE INDEX IF NOT EXISTS idx_pwd_reset_user ON password_reset_tokens(user_id);
 `;
 
+function configureJournalMode(db: DatabaseSync) {
+  try {
+    db.exec("PRAGMA journal_mode = WAL;");
+  } catch {
+    try {
+      db.exec("PRAGMA journal_mode = DELETE;");
+    } catch {
+      // ignore if in-memory or restricted pragma
+    }
+  }
+}
+
 function ensureAuthSchemaMigrations(db: DatabaseSync) {
   const cols = db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
   const colNames = new Set(cols.map((c) => c.name));
@@ -196,29 +268,62 @@ function ensureAuthSchemaMigrations(db: DatabaseSync) {
     db.exec("ALTER TABLE users ADD COLUMN is_superadmin INTEGER NOT NULL DEFAULT 0;");
   }
 
-  // Optional env-configured superadmin bootstrap/promotion
-  const envAdminEmail = process.env.CERCADETI_SUPERADMIN_EMAIL?.trim().toLowerCase();
-  const envAdminPass = process.env.CERCADETI_SUPERADMIN_PASSWORD?.trim();
+  // Optional env-configured superadmin bootstrap/promotion (collision-safe when email changes)
+  const envAdminEmail = cleanEnvValue(process.env.CERCADETI_SUPERADMIN_EMAIL)?.toLowerCase();
+  const envAdminPass = cleanEnvValue(process.env.CERCADETI_SUPERADMIN_PASSWORD);
   if (envAdminEmail) {
-    const existing = db
-      .prepare("SELECT id FROM users WHERE lower(email) = ?")
-      .get(envAdminEmail) as { id: string } | undefined;
-    if (existing) {
-      db.prepare("UPDATE users SET is_superadmin = 1, email_verified = 1 WHERE id = ?").run(
-        existing.id
-      );
-      if (envAdminPass) {
-        db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
-          hashPassword(envAdminPass),
-          existing.id
+    try {
+      const existingByEmail = db
+        .prepare("SELECT id FROM users WHERE lower(email) = ?")
+        .get(envAdminEmail) as { id: string } | undefined;
+
+      if (existingByEmail) {
+        db.prepare("UPDATE users SET is_superadmin = 1, email_verified = 1 WHERE id = ?").run(
+          existingByEmail.id
         );
+        if (envAdminPass) {
+          db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
+            hashPassword(envAdminPass),
+            existingByEmail.id
+          );
+        }
+      } else {
+        const existingEnvRow = db
+          .prepare("SELECT id FROM users WHERE id = 'usr_superadmin_env'")
+          .get() as { id: string } | undefined;
+
+        if (existingEnvRow) {
+          db.prepare(
+            "UPDATE users SET auth_provider_id = ?, email = ?, email_verified = 1, is_superadmin = 1 WHERE id = 'usr_superadmin_env'"
+          ).run(`local:${envAdminEmail}`, envAdminEmail);
+          if (envAdminPass) {
+            db.prepare("UPDATE users SET password_hash = ? WHERE id = 'usr_superadmin_env'").run(
+              hashPassword(envAdminPass)
+            );
+          }
+        } else if (envAdminPass) {
+          db.prepare(
+            `INSERT INTO users (id, auth_provider_id, display_name, email, password_hash, email_verified, is_superadmin)
+             VALUES ('usr_superadmin_env', ?, 'Superadmin CercaDeTi', ?, ?, 1, 1)`
+          ).run(`local:${envAdminEmail}`, envAdminEmail, hashPassword(envAdminPass));
+        }
       }
-    } else if (envAdminPass) {
-      db.prepare(
-        `INSERT INTO users (id, auth_provider_id, display_name, email, password_hash, email_verified, is_superadmin)
-         VALUES ('usr_superadmin_env', ?, 'Superadmin CercaDeTi', ?, ?, 1, 1)`
-      ).run(`local:${envAdminEmail}`, envAdminEmail, hashPassword(envAdminPass));
+    } catch (err) {
+      console.error("[db] Superadmin bootstrap warning:", err);
     }
+  }
+}
+
+function loadDatabaseSyncConstructor(): typeof DatabaseSync {
+  try {
+    // Lazy require so Node < 22.5 throws a catchable runtime error instead of crashing module import
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const sqliteMod = require("node:sqlite") as { DatabaseSync: typeof DatabaseSync };
+    return sqliteMod.DatabaseSync;
+  } catch {
+    throw new Error(
+      `El servidor está ejecutando Node.js ${process.version}, pero CercaDeTi requiere Node.js >= 22.5.0 para soporte nativo de node:sqlite.`
+    );
   }
 }
 
@@ -229,22 +334,41 @@ declare global {
 
 export function getDb(): DatabaseSync {
   if (!globalThis.__cercadetiDb) {
-    if (DB_PATH !== ":memory:") {
-      getDataDir();
+    const SqliteDatabase = loadDatabaseSyncConstructor();
+    const configuredDbPath = cleanEnvValue(process.env.CERCADETI_DB_PATH);
+    const dbPath =
+      configuredDbPath ||
+      path.join(getDataDir(), "cercadeti.db");
+
+    if (dbPath !== ":memory:") {
+      const parentDir = path.dirname(dbPath);
+      if (!fs.existsSync(parentDir)) {
+        fs.mkdirSync(parentDir, { recursive: true });
+      }
     }
-    const db = new DatabaseSync(DB_PATH);
+
+    const db = new SqliteDatabase(dbPath);
+    configureJournalMode(db);
     db.exec(SCHEMA_SQL);
-    ensureAuthSchemaMigrations(db);
-    if (process.env.CERCADETI_SKIP_SEED !== "1") {
+    if (cleanEnvValue(process.env.CERCADETI_SKIP_SEED) !== "1") {
       seedDatabaseIfEmpty(db, getUploadsDir());
     }
+    ensureAuthSchemaMigrations(db);
     globalThis.__cercadetiDb = db;
   }
   return globalThis.__cercadetiDb;
 }
 
 export function resetDbForTests(db: DatabaseSync) {
+  configureJournalMode(db);
   db.exec(SCHEMA_SQL);
   ensureAuthSchemaMigrations(db);
   globalThis.__cercadetiDb = db;
+}
+
+export function describeServerError(err: unknown): string {
+  if (err instanceof Error && err.message) {
+    return err.message.slice(0, 260);
+  }
+  return "Error interno inesperado en el servidor.";
 }

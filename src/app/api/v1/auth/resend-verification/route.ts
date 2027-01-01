@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { authResendVerificationSchema } from "@shared/schemas";
-import { getDb } from "@/lib/db";
+import { describeServerError, getDb } from "@/lib/db";
 import { generateOpaqueToken } from "@/lib/passwords";
 import {
   buildVerificationEmailContent,
@@ -96,9 +96,10 @@ export async function POST(request: NextRequest) {
       emailDelivery,
       devVerificationUrl,
     });
-  } catch {
+  } catch (err) {
+    console.error("[auth/resend-verification] Server error:", err);
     return NextResponse.json(
-      { error: "No se pudo reenviar el correo de verificación." },
+      { error: `No se pudo reenviar el correo de verificación (${describeServerError(err)}).` },
       { status: 500 }
     );
   }

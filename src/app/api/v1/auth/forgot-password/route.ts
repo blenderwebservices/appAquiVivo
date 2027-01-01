@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { authForgotPasswordSchema } from "@shared/schemas";
-import { getDb } from "@/lib/db";
+import { describeServerError, getDb } from "@/lib/db";
 import { generateOpaqueToken } from "@/lib/passwords";
 import {
   buildPasswordResetEmailContent,
@@ -92,9 +92,10 @@ export async function POST(request: NextRequest) {
       emailDelivery,
       devResetUrl,
     });
-  } catch {
+  } catch (err) {
+    console.error("[auth/forgot-password] Server error:", err);
     return NextResponse.json(
-      { error: "No se pudo procesar la solicitud de recuperación." },
+      { error: `No se pudo procesar la solicitud de recuperación (${describeServerError(err)}).` },
       { status: 500 }
     );
   }

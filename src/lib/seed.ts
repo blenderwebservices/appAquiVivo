@@ -4,34 +4,40 @@ import type { DatabaseSync } from "node:sqlite";
 import { hashPassword } from "./passwords";
 
 export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
-  const row = db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
+  const row = db
+    .prepare("SELECT COUNT(*) as count FROM users WHERE auth_provider_id LIKE 'demo:%'")
+    .get() as { count: number };
   if (row.count > 0) return;
 
-  if (!fs.existsSync(uploadsDir)) {
-    fs.mkdirSync(uploadsDir, { recursive: true });
-  }
-
-  // Copy realistic sample private photos from src/lib/seed-assets/ to data/uploads/ (never in public/)
-  const seedAssetsDir = path.join(process.cwd(), "src", "lib", "seed-assets");
-  const photoFiles = [
-    "seed-cena-dominical.jpg",
-    "seed-sorpresa-carlos.jpg",
-    "seed-parque-abuela.jpg",
-  ];
-
-  for (const filename of photoFiles) {
-    const srcPath = path.join(seedAssetsDir, filename);
-    const destPath = path.join(uploadsDir, filename);
-    if (fs.existsSync(srcPath)) {
-      fs.copyFileSync(srcPath, destPath);
+  try {
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
     }
+
+    // Copy realistic sample private photos from src/lib/seed-assets/ to data/uploads/ (never in public/)
+    const seedAssetsDir = path.join(process.cwd(), "src", "lib", "seed-assets");
+    const photoFiles = [
+      "seed-cena-dominical.jpg",
+      "seed-sorpresa-carlos.jpg",
+      "seed-parque-abuela.jpg",
+    ];
+
+    for (const filename of photoFiles) {
+      const srcPath = path.join(seedAssetsDir, filename);
+      const destPath = path.join(uploadsDir, filename);
+      if (fs.existsSync(srcPath)) {
+        fs.copyFileSync(srcPath, destPath);
+      }
+    }
+  } catch (err) {
+    console.warn("[seed] No se pudieron copiar imágenes de ejemplo:", err);
   }
 
   db.exec("BEGIN");
   try {
     // 1. Users
     const insertUser = db.prepare(`
-      INSERT INTO users (id, auth_provider_id, display_name, email, phone, avatar_url, password_hash, email_verified, is_superadmin)
+      INSERT OR IGNORE INTO users (id, auth_provider_id, display_name, email, phone, avatar_url, password_hash, email_verified, is_superadmin)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     insertUser.run("usr_elena", "demo:elena", "Elena Morales", "elena@cercadeti.app", "+52 55 1234 5678", null, null, 1, 0);
@@ -41,8 +47,13 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
     insertUser.run("usr_carmen", "demo:carmen", "Doña Carmen Morales", "carmen@cercadeti.app", "+52 55 5678 9012", null, null, 1, 0);
 
     // Seed dedicated superadmin (non-demo, never listed in demo switcher)
-    const superadminPass = process.env.CERCADETI_SUPERADMIN_PASSWORD?.trim() || "CercaDeTiAdmin2026!";
-    const superadminEmail = (process.env.CERCADETI_SUPERADMIN_EMAIL?.trim() || "admin@cercadeti.app").toLowerCase();
+    const superadminPass =
+      process.env.CERCADETI_SUPERADMIN_PASSWORD?.trim().replace(/^["']|["']$/g, "") ||
+      "CercaDeTiAdmin2026!";
+    const superadminEmail = (
+      process.env.CERCADETI_SUPERADMIN_EMAIL?.trim().replace(/^["']|["']$/g, "") ||
+      "admin@cercadeti.app"
+    ).toLowerCase();
     insertUser.run(
       "usr_superadmin",
       `local:${superadminEmail}`,
@@ -57,7 +68,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
 
     // 2. Groups
     const insertGroup = db.prepare(`
-      INSERT INTO groups (id, name, description, created_by)
+      INSERT OR IGNORE INTO groups (id, name, description, created_by)
       VALUES (?, ?, ?, ?)
     `);
     insertGroup.run(
@@ -75,7 +86,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
 
     // 3. Group Members
     const insertMember = db.prepare(`
-      INSERT INTO group_members (group_id, user_id, role)
+      INSERT OR IGNORE INTO group_members (group_id, user_id, role)
       VALUES (?, ?, ?)
     `);
     insertMember.run("grp_familia", "usr_elena", "admin");
@@ -90,7 +101,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
 
     // 4. Contact Profiles (Sensitive data)
     const insertProfile = db.prepare(`
-      INSERT INTO contact_profiles (
+      INSERT OR IGNORE INTO contact_profiles (
         user_id, is_sharing_enabled, full_name, phone, email,
         address_text, address_lat, address_lng, emergency_notes
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -154,7 +165,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
 
     // 5. Granular Contact Visibility (Allowlist per group)
     const insertVis = db.prepare(`
-      INSERT INTO contact_visibility (
+      INSERT OR IGNORE INTO contact_visibility (
         owner_user_id, viewer_user_id, group_id,
         can_view_address, can_view_phone, can_view_email
       ) VALUES (?, ?, ?, ?, ?, ?)
@@ -193,7 +204,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
     const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     const pastDate = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
     const insertInvite = db.prepare(`
-      INSERT INTO invitations (id, group_id, invited_by, target_name, target_phone, token, status, expires_at)
+      INSERT OR IGNORE INTO invitations (id, group_id, invited_by, target_name, target_phone, token, status, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     insertInvite.run(
@@ -239,7 +250,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
 
     // 7. Conversations & Participants
     const insertConv = db.prepare(`
-      INSERT INTO conversations (id, group_id, type, title)
+      INSERT OR IGNORE INTO conversations (id, group_id, type, title)
       VALUES (?, ?, ?, ?)
     `);
     insertConv.run("conv_fam_group", "grp_familia", "group", "Chat General · Familia Morales");
@@ -248,7 +259,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
     insertConv.run("conv_vecinos_group", "grp_vecinos", "group", "Chat Vecinos Calle Cedro");
 
     const insertPart = db.prepare(`
-      INSERT INTO conversation_participants (conversation_id, user_id)
+      INSERT OR IGNORE INTO conversation_participants (conversation_id, user_id)
       VALUES (?, ?)
     `);
     for (const m of famMembers) {
@@ -265,7 +276,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
 
     // 8. Messages (text + call_summary)
     const insertMsg = db.prepare(`
-      INSERT INTO messages (id, conversation_id, sender_id, kind, content, created_at)
+      INSERT OR IGNORE INTO messages (id, conversation_id, sender_id, kind, content, created_at)
       VALUES (?, ?, ?, ?, ?, ?)
     `);
     insertMsg.run(
@@ -311,13 +322,13 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
 
     // 9. Agreements & Approvals (Consensus Engine)
     const insertAgreement = db.prepare(`
-      INSERT INTO agreements (
+      INSERT OR IGNORE INTO agreements (
         id, group_id, source_conversation_id, source_message_id,
         proposed_by, title, summary, status, published_at, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const insertApproval = db.prepare(`
-      INSERT INTO agreement_approvals (agreement_id, user_id, decision, decided_at)
+      INSERT OR IGNORE INTO agreement_approvals (agreement_id, user_id, decision, decided_at)
       VALUES (?, ?, ?, ?)
     `);
 
@@ -373,7 +384,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
 
     // 10. Photos & Selective Denylist (photo_blocks)
     const insertPhoto = db.prepare(`
-      INSERT INTO photos (id, group_id, uploader_id, storage_path, mime_type, caption, created_at)
+      INSERT OR IGNORE INTO photos (id, group_id, uploader_id, storage_path, mime_type, caption, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     insertPhoto.run(
@@ -405,7 +416,7 @@ export function seedDatabaseIfEmpty(db: DatabaseSync, uploadsDir: string) {
     );
 
     const insertPhotoBlock = db.prepare(`
-      INSERT INTO photo_blocks (photo_id, blocked_user_id)
+      INSERT OR IGNORE INTO photo_blocks (photo_id, blocked_user_id)
       VALUES (?, ?)
     `);
     // Carlos is blocked from seeing pho_2 (his surprise party!)

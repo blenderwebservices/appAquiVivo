@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { authRegisterSchema } from "@shared/schemas";
-import { getDb } from "@/lib/db";
+import { describeServerError, getDb } from "@/lib/db";
 import { generateOpaqueToken, hashPassword } from "@/lib/passwords";
 import {
   buildVerificationEmailContent,
@@ -145,7 +145,11 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 }
     );
-  } catch {
-    return NextResponse.json({ error: "No se pudo completar el registro." }, { status: 500 });
+  } catch (err) {
+    console.error("[auth/register] Server error:", err);
+    return NextResponse.json(
+      { error: `No se pudo completar el registro (${describeServerError(err)}).` },
+      { status: 500 }
+    );
   }
 }

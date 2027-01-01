@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authLoginSchema } from "@shared/schemas";
-import { getDb } from "@/lib/db";
+import { describeServerError, getDb } from "@/lib/db";
 import { getSessionCookieConfig, getUserById, signJwt } from "@/lib/auth";
 import { verifyPassword } from "@/lib/passwords";
 
@@ -69,7 +69,11 @@ export async function POST(request: NextRequest) {
     });
     response.cookies.set(getSessionCookieConfig(token));
     return response;
-  } catch {
-    return NextResponse.json({ error: "No se pudo iniciar sesión." }, { status: 500 });
+  } catch (err) {
+    console.error("[auth/login] Server error:", err);
+    return NextResponse.json(
+      { error: `No se pudo iniciar sesión (${describeServerError(err)}).` },
+      { status: 500 }
+    );
   }
 }
