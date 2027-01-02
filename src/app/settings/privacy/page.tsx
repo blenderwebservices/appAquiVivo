@@ -1,1 +1,5 @@
-export { default } from "@/app/onboarding/privacy/page";
+import { PrivacySettingsView } from "@/components/PrivacySettingsView";
+
+export default function PrivacySettingsPage() {
+  return <PrivacySettingsView mode="settings" />;
+}

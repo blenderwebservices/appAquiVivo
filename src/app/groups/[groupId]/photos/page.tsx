@@ -263,13 +263,13 @@ export default function PhotosPage({
               <button
                 type="button"
                 onClick={() => setLightboxPhoto(photo)}
-                className="relative block aspect-[4/3] w-full overflow-hidden bg-stone-100 text-left"
+                className="relative block aspect-[4/3] w-full overflow-hidden bg-stone-200/70 text-left"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={photo.signedUrl}
                   alt={photo.caption || `Foto compartida por ${photo.uploaderName}`}
-                  className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                  className="h-full w-full object-cover opacity-100 transition duration-300 group-hover:scale-[1.02]"
                 />
                 {photo.isOwner && (photo.blockedCount ?? 0) > 0 ? (
                   <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-stone-900/80 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">

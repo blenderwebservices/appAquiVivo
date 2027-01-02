@@ -48,26 +48,35 @@ export function GroupShell({
   const [newGroupDesc, setNewGroupDesc] = useState("");
   const [creatingGroup, setCreatingGroup] = useState(false);
 
-  const loadSessionAndBadges = useCallback(async () => {
-    const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
-    const data = (await res.json()) as SessionState;
-    setSession(data);
-    if (!data.authenticated) {
-      router.replace("/");
-      return;
-    }
-    const agrRes = await fetch(`/api/v1/groups/${groupId}/agreements`, { cache: "no-store" });
-    if (agrRes.ok) {
-      const agrData = (await agrRes.json()) as { agreements: AgreementDTO[] };
-      const pendingMine = agrData.agreements.filter(
-        (a) => a.status === "pending_consent" && a.myDecision === "pending"
-      ).length;
-      setPendingApprovalsCount(pendingMine);
-    }
-  }, [groupId, router]);
+  const loadSessionAndBadges = useCallback(
+    async (signal?: AbortSignal) => {
+      const res = await fetch("/api/v1/auth/me", { cache: "no-store", signal });
+      const data = (await res.json()) as SessionState;
+      if (signal?.aborted) return;
+      setSession(data);
+      if (!data.authenticated) {
+        router.replace("/");
+        return;
+      }
+      const agrRes = await fetch(`/api/v1/groups/${groupId}/agreements`, {
+        cache: "no-store",
+        signal,
+      });
+      if (agrRes.ok && !signal?.aborted) {
+        const agrData = (await agrRes.json()) as { agreements: AgreementDTO[] };
+        const pendingMine = agrData.agreements.filter(
+          (a) => a.status === "pending_consent" && a.myDecision === "pending"
+        ).length;
+        setPendingApprovalsCount(pendingMine);
+      }
+    },
+    [groupId, router]
+  );
 
   useEffect(() => {
-    void loadSessionAndBadges();
+    const controller = new AbortController();
+    void loadSessionAndBadges(controller.signal).catch(() => {});
+    return () => controller.abort();
   }, [loadSessionAndBadges]);
 
   // Listen to SSE realtime updates to keep badge count fresh
