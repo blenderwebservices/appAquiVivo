@@ -438,11 +438,12 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
     );
     expect(pubRes.status).toBe(200);
     const pubData = (await pubRes.json()) as {
-      invitation: { targetFirstName?: string; alreadyMember?: boolean; groupId?: string };
+      invitation: { targetFirstName?: string; alreadyMember?: boolean; groupId?: string; isDemoInvite?: boolean };
     };
     expect(pubData.invitation.targetFirstName).toBe("Tía Lucía Morales");
     expect(pubData.invitation.alreadyMember).toBe(true);
     expect(pubData.invitation.groupId).toBe("grp_familia");
+    expect(pubData.invitation.isDemoInvite).toBe(true);
 
     // 4. Consistent demo email for Carlos & realistic JPG photos
     const carlosProfile = db

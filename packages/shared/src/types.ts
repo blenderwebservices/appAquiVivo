@@ -89,6 +89,7 @@ export interface InvitationPublicDTO {
   targetFirstName?: string | null;
   alreadyMember?: boolean;
   groupId?: string;
+  isDemoInvite?: boolean;
   status: InvitationStatus;
   isExpired: boolean;
 }

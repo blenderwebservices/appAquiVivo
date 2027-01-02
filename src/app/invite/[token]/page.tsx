@@ -174,6 +174,24 @@ export default function InviteLandingPage({
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-[#FAF8F5] px-4 py-10">
+      {currentUser?.auth_provider_id?.startsWith("demo:") ? (
+        <div className="mb-4 flex w-full max-w-lg flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+          <span>
+            <strong>Modo Demo:</strong> Estás navegando con personajes y datos{" "}
+            <strong>100% ficticios</strong> ({currentUser.display_name}).
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              await fetch("/api/v1/auth/logout", { method: "POST" });
+              window.location.reload();
+            }}
+            className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-950 hover:bg-amber-100"
+          >
+            Salir de demo
+          </button>
+        </div>
+      ) : null}
       <div className="w-full max-w-lg rounded-3xl border border-stone-200 bg-white p-7 shadow-md sm:p-9">
         <div className="flex items-center gap-2.5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-white">
@@ -224,6 +242,13 @@ export default function InviteLandingPage({
           </div>
         ) : (
           <div className="mt-6 space-y-6">
+            {invitation.isDemoInvite ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-relaxed text-amber-950">
+                <strong>Invitación de demostración:</strong> este flujo pertenece al grupo de
+                ejemplo <strong>{invitation.groupName}</strong> y utiliza datos{" "}
+                <strong>100% ficticios</strong>.
+              </div>
+            ) : null}
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
                 {invitation.targetFirstName

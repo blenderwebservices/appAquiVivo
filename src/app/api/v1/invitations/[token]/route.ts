@@ -27,7 +27,8 @@ export async function GET(
         i.expires_at,
         g.name AS group_name,
         g.description AS group_description,
-        u.display_name AS inviter_name
+        u.display_name AS inviter_name,
+        u.auth_provider_id AS inviter_auth_provider_id
       FROM invitations i
       JOIN groups g ON g.id = i.group_id
       JOIN users u ON u.id = i.invited_by
@@ -44,6 +45,7 @@ export async function GET(
         group_name: string;
         group_description: string | null;
         inviter_name: string;
+        inviter_auth_provider_id: string | null;
       }
     | undefined;
 
@@ -58,6 +60,10 @@ export async function GET(
   const user = await getSessionUser(request);
   const alreadyMember = user ? Boolean(assertGroupMember(row.group_id, user.id)) : false;
 
+  const isDemoInvite =
+    row.token === "familia-morales-lucia-demo" ||
+    Boolean(row.inviter_auth_provider_id?.startsWith("demo:"));
+
   const payload: InvitationPublicDTO = {
     token: row.token,
     groupName: row.group_name,
@@ -66,6 +72,7 @@ export async function GET(
     targetFirstName,
     alreadyMember,
     groupId: alreadyMember ? row.group_id : undefined,
+    isDemoInvite,
     status: isExpired && row.status === "pending" ? "expired" : row.status,
     isExpired,
   };

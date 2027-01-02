@@ -76,7 +76,7 @@ function PrivacyOnboardingContent() {
         }
         setGroups(me.groups || []);
         setHasPassword(Boolean(me.hasPassword));
-        setIsDemoUser(Boolean(me.isDemoUser));
+        setIsDemoUser(Boolean(me.isDemoUser || me.user?.auth_provider_id?.startsWith("demo:")));
         const resolvedGroupId = searchParams.get("groupId") || me.groups?.[0]?.id || "";
         setGroupId(resolvedGroupId);
 
@@ -308,8 +308,8 @@ function PrivacyOnboardingContent() {
                       ¿Deseas compartir tus datos de contacto con el grupo?
                     </label>
                     <HelpBadge
-                      title="Interruptor maestro"
-                      description="Actívalo cuando quieras que las personas que autorices en el Paso 2 puedan ver tus datos. Si lo apagas, nadie podrá verlos, aunque los hayas guardado."
+                      title="Visibilidad general"
+                      description="Actívalo cuando quieras que las personas que autorices en «Permisos por integrante» puedan ver tus datos. Si lo apagas, nadie podrá verlos, aunque los hayas guardado."
                     />
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-stone-600">
@@ -457,9 +457,9 @@ function PrivacyOnboardingContent() {
                 <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
                   <Lock className="mt-0.5 h-4 w-4 shrink-0" />
                   <p>
-                    Tu interruptor maestro del Paso 1 está <strong>apagado</strong>. Puedes dejar
-                    esta lista configurada ahora, pero nadie verá tus datos hasta que actives
-                    &ldquo;Compartir mis datos&rdquo;.
+                    Tu visibilidad general está <strong>apagada</strong> en la pestaña Datos de
+                    contacto. Puedes dejar esta lista configurada ahora, pero nadie verá tus datos
+                    hasta que actives &ldquo;Compartir mis datos&rdquo;.
                   </p>
                 </div>
               ) : null}
@@ -591,7 +591,7 @@ function PrivacyOnboardingContent() {
                   onClick={() => setStep(1)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
                 >
-                  <ArrowLeft className="h-4 w-4" /> Paso anterior
+                  <ArrowLeft className="h-4 w-4" /> Datos de contacto
                 </button>
                 <button
                   type="button"
