@@ -1,0 +1,5 @@
+Sigue igual:
+Ruta /onboarding/privacy para configurar una cuenta ya creada, en real y demo. Sin sesión redirige a la landing, aunque se vio un destello del formulario vacío antes de redirigir.
+“Privado por defecto” sigue contradicho: “Compartir con todo el grupo” activado en tus dos grupos reales y en demo, y en Familia Morales todos autorizados en domicilio, teléfono, correo y WhatsApp. Matiz: en Vecinos, Carlos ya tiene domicilio en “Bloqueado”.
+Contadores transitorios: el distintivo de Acuerdos (1) aparece y desaparece entre cargas en demo; fotos primero en blanco y luego cargan. En tu cuenta real no se vieron inconsistencias.
+Nada funcional nuevo. Ya solo quedan el texto/ruta de onboarding, los transitorios de carga y, de fondo, decidir el “privado por defecto”: interruptores apagados al nacer o cambiar la afirmación.

@@ -36,7 +36,7 @@ export default function GroupHelpPage() {
     {
       title: "Configurar mi privacidad y contraseña",
       icon: ShieldCheck,
-      href: `/onboarding/privacy?groupId=${groupId}`,
+      href: `/settings/privacy?groupId=${groupId}`,
       cta: "Configurar privacidad",
       summary:
         "Tu centro de control Zero-Trust: decides qué datos existen, si están visibles y quién puede ver cada campo.",

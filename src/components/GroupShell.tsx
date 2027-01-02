@@ -68,7 +68,7 @@ export function GroupShell({
 
   useEffect(() => {
     void loadSessionAndBadges();
-  }, [loadSessionAndBadges, pathname]);
+  }, [loadSessionAndBadges]);
 
   // Listen to SSE realtime updates to keep badge count fresh
   useEffect(() => {

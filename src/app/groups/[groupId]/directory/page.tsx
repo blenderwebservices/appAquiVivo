@@ -85,7 +85,7 @@ export default function DirectoryPage({
         </div>
 
         <Link
-          href={`/onboarding/privacy?groupId=${groupId}`}
+          href={`/settings/privacy?groupId=${groupId}`}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800"
         >
           <ShieldCheck className="h-4 w-4" />
@@ -179,7 +179,7 @@ export default function DirectoryPage({
                         <p className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
                           Tu ficha está oculta para el grupo. Activa el interruptor en{" "}
                           <Link
-                            href={`/onboarding/privacy?groupId=${groupId}`}
+                            href={`/settings/privacy?groupId=${groupId}`}
                             className="font-semibold underline"
                           >
                             Configurar mi privacidad

@@ -39,6 +39,7 @@ function PrivacyOnboardingContent() {
   const [groupId, setGroupId] = useState<string>(searchParams.get("groupId") || "");
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
+  const [authenticated, setAuthenticated] = useState<boolean>(false);
   const [saving, setSaving] = useState(false);
 
   // Step 1 fields
@@ -74,6 +75,7 @@ function PrivacyOnboardingContent() {
           router.replace("/");
           return;
         }
+        setAuthenticated(true);
         setGroups(me.groups || []);
         setHasPassword(Boolean(me.hasPassword));
         setIsDemoUser(Boolean(me.isDemoUser || me.user?.auth_provider_id?.startsWith("demo:")));
@@ -221,7 +223,7 @@ function PrivacyOnboardingContent() {
 
   const mapsPreviewUrl = buildGoogleMapsUrl(addressText);
 
-  if (loading) {
+  if (loading || !authenticated) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-12">
         <div className="h-64 animate-pulse rounded-3xl bg-stone-200/70" />
@@ -235,7 +237,9 @@ function PrivacyOnboardingContent() {
         {isDemoUser ? (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
             <span>
-              <strong>Modo Demo:</strong> Datos <strong>100% ficticios</strong> de ejemplo.
+              <strong>Modo Demo (datos 100% ficticios):</strong> algunos personajes de ejemplo ya
+              tienen permisos activados para mostrar el directorio; en cuentas reales todo inicia
+              apagado por defecto.
             </span>
             <button
               type="button"
