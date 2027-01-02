@@ -59,30 +59,38 @@ export async function GET(
   const origin = getPublicOrigin(request);
   const now = Date.now();
 
+  const maskPhone = (phone: string) => {
+    const digits = phone.replace(/\D/g, "");
+    return digits.length >= 4 ? `•••• ${digits.slice(-4)}` : "••••";
+  };
+
   const invitations: InvitationDTO[] = rows.map((row) => {
     const isExpired =
       row.status === "pending" && new Date(row.expires_at).getTime() < now;
     const effectiveStatus: InvitationStatus = isExpired ? "expired" : row.status;
-    const inviteUrl = `${origin}/invite/${row.token}`;
+    const isPending = effectiveStatus === "pending";
+    const inviteUrl = isPending ? `${origin}/invite/${row.token}` : "";
     return {
       id: row.id,
       groupId: row.group_id,
       invitedBy: row.invited_by,
       invitedByName: row.invited_by_name,
       targetName: row.target_name,
-      targetPhone: row.target_phone,
-      token: row.token,
+      targetPhone: isPending ? row.target_phone : maskPhone(row.target_phone),
+      token: isPending ? row.token : "",
       status: effectiveStatus,
       expiresAt: row.expires_at,
       createdAt: row.created_at,
       inviteUrl,
-      whatsappUrl: buildWhatsAppInviteUrl({
-        phone: row.target_phone,
-        groupName: group.name,
-        inviterName: row.invited_by_name,
-        inviteUrl,
-        targetName: row.target_name,
-      }),
+      whatsappUrl: isPending
+        ? buildWhatsAppInviteUrl({
+            phone: row.target_phone,
+            groupName: group.name,
+            inviterName: row.invited_by_name,
+            inviteUrl,
+            targetName: row.target_name,
+          })
+        : "",
     };
   });
 

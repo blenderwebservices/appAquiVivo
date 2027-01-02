@@ -384,4 +384,73 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
       else process.env.CERCADETI_SUPERADMIN_PASSWORD = prevPass;
     }
   });
+
+  it("masks phone & hides inviteUrl for accepted invitations and detects alreadyMember on public invite", async () => {
+    const { GET: getInvitations } = await import("@/app/api/v1/groups/[groupId]/invitations/route");
+    const { GET: getPublicInvite } = await import("@/app/api/v1/invitations/[token]/route");
+    const { authRegisterSchema, authLoginSchema } = await import("@shared/schemas");
+
+    // 1. Passwords are required in schemas
+    expect(authRegisterSchema.safeParse({ displayName: "Ana", email: "ana@ejemplo.mx", password: "" }).success).toBe(false);
+    expect(authLoginSchema.safeParse({ email: "ana@ejemplo.mx", password: "" }).success).toBe(false);
+
+    // 2. Mark an invitation as accepted and check history endpoint masks phone and hides URL
+    const db = getDb();
+    db.prepare(
+      "INSERT INTO invitations (id, group_id, invited_by, target_name, target_phone, token, status, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(
+      "inv_accepted_1",
+      "grp_familia",
+      "usr_elena",
+      "Pedro",
+      "+52 55 8899 1234",
+      "tok_accepted_secret",
+      "accepted",
+      new Date(Date.now() + 86400000).toISOString()
+    );
+
+    const elenaToken = signJwt("usr_elena", "elena@cercadeti.app");
+    const listRes = await getInvitations(
+      new NextRequest("http://localhost:3000/api/v1/groups/grp_familia/invitations", {
+        headers: { authorization: `Bearer ${elenaToken}` },
+      }),
+      { params: Promise.resolve({ groupId: "grp_familia" }) }
+    );
+    expect(listRes.status).toBe(200);
+    const listData = (await listRes.json()) as {
+      invitations: Array<{ id: string; status: string; targetPhone: string; inviteUrl: string; token: string }>;
+    };
+    const acceptedInv = listData.invitations.find((i) => i.id === "inv_accepted_1");
+    expect(acceptedInv?.targetPhone).toBe("•••• 1234");
+    expect(acceptedInv?.inviteUrl).toBe("");
+    expect(acceptedInv?.token).toBe("");
+
+    // 3. Viewing Lucia's pending invite while logged in as Carlos reports targetFirstName & alreadyMember=true
+    const carlosToken = signJwt("usr_carlos", "carlos@cercadeti.app");
+    const pubRes = await getPublicInvite(
+      new NextRequest("http://localhost:3000/api/v1/invitations/familia-morales-lucia-demo", {
+        headers: { authorization: `Bearer ${carlosToken}` },
+      }),
+      { params: Promise.resolve({ token: "familia-morales-lucia-demo" }) }
+    );
+    expect(pubRes.status).toBe(200);
+    const pubData = (await pubRes.json()) as {
+      invitation: { targetFirstName?: string; alreadyMember?: boolean; groupId?: string };
+    };
+    expect(pubData.invitation.targetFirstName).toBe("Tía Lucía Morales");
+    expect(pubData.invitation.alreadyMember).toBe(true);
+    expect(pubData.invitation.groupId).toBe("grp_familia");
+
+    // 4. Consistent demo email for Carlos & realistic JPG photos
+    const carlosProfile = db
+      .prepare("SELECT email FROM contact_profiles WHERE user_id = 'usr_carlos'")
+      .get() as { email: string };
+    expect(carlosProfile.email).toBe("carlos@cercadeti.app");
+
+    const seedPhoto = db
+      .prepare("SELECT storage_path, mime_type FROM photos WHERE id = 'pho_1'")
+      .get() as { storage_path: string; mime_type: string };
+    expect(seedPhoto.storage_path).toBe("seed-cena-dominical.jpg");
+    expect(seedPhoto.mime_type).toBe("image/jpeg");
+  });
 });

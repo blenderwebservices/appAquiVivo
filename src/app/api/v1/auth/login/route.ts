@@ -37,24 +37,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // If the user has a password set, enforce password + email verification.
-    // Users with NULL password_hash (legacy or temporary null-password mode) can sign in without password.
-    if (row.password_hash !== null) {
-      if (!verifyPassword(parsed.data.password || "", row.password_hash)) {
-        return NextResponse.json(
-          { error: "Correo o contraseña incorrectos." },
-          { status: 401 }
-        );
-      }
-      if (row.email_verified !== 1) {
-        return NextResponse.json(
-          {
-            error: "Debes confirmar tu correo electrónico antes de iniciar sesión.",
-            requiresVerification: true,
-          },
-          { status: 403 }
-        );
-      }
+    if (row.password_hash === null) {
+      return NextResponse.json(
+        {
+          error:
+            "Tu cuenta aún no tiene contraseña. Usa '¿Olvidaste tu contraseña?' para definir una.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (!verifyPassword(parsed.data.password, row.password_hash)) {
+      return NextResponse.json(
+        { error: "Correo o contraseña incorrectos." },
+        { status: 401 }
+      );
+    }
+
+    if (row.email_verified !== 1) {
+      return NextResponse.json(
+        {
+          error: "Debes confirmar tu correo electrónico antes de iniciar sesión.",
+          requiresVerification: true,
+        },
+        { status: 403 }
+      );
     }
 
     const user = getUserById(row.id);

@@ -312,6 +312,46 @@ function ensureAuthSchemaMigrations(db: DatabaseSync) {
       console.error("[db] Superadmin bootstrap warning:", err);
     }
   }
+
+  // Migrate legacy demo SVG placeholders to realistic JPGs in existing DBs
+  const svgToJpgMap: Array<[string, string]> = [
+    ["seed-cena-dominical.svg", "seed-cena-dominical.jpg"],
+    ["seed-sorpresa-carlos.svg", "seed-sorpresa-carlos.jpg"],
+    ["seed-parque-abuela.svg", "seed-parque-abuela.jpg"],
+  ];
+  const seedAssetsDir = path.join(process.cwd(), "src", "lib", "seed-assets");
+  const hasLegacySvg = db
+    .prepare(
+      "SELECT 1 FROM photos WHERE storage_path IN ('seed-cena-dominical.svg', 'seed-sorpresa-carlos.svg', 'seed-parque-abuela.svg') LIMIT 1"
+    )
+    .get();
+  if (hasLegacySvg) {
+    const uploadsDir = getUploadsDir();
+    for (const [svgName, jpgName] of svgToJpgMap) {
+      const srcPath = path.join(seedAssetsDir, jpgName);
+      const destPath = path.join(uploadsDir, jpgName);
+      if (fs.existsSync(srcPath) && !fs.existsSync(destPath)) {
+        fs.copyFileSync(srcPath, destPath);
+      }
+      db.prepare(
+        "UPDATE photos SET storage_path = ?, mime_type = 'image/jpeg' WHERE storage_path = ?"
+      ).run(jpgName, svgName);
+    }
+  }
+
+  // Unify demo contact_profiles emails with users.email (@cercadeti.app)
+  const demoEmailUpdates: Array<[string, string, string]> = [
+    ["usr_elena", "elena@cercadeti.app", "elena.morales@ejemplo.mx"],
+    ["usr_carlos", "carlos@cercadeti.app", "carlos.m@ejemplo.mx"],
+    ["usr_sofia", "sofia@cercadeti.app", "sofia.herrera@ejemplo.mx"],
+    ["usr_mateo", "mateo@cercadeti.app", "mateo@ejemplo.mx"],
+    ["usr_carmen", "carmen@cercadeti.app", "carmen.morales@ejemplo.mx"],
+  ];
+  for (const [userId, nextEmail, oldEmail] of demoEmailUpdates) {
+    db.prepare(
+      "UPDATE contact_profiles SET email = ? WHERE user_id = ? AND email = ?"
+    ).run(nextEmail, userId, oldEmail);
+  }
 }
 
 function loadDatabaseSyncConstructor(): typeof DatabaseSync {

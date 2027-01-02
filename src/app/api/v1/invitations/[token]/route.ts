@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { InvitationPublicDTO, InvitationStatus } from "@shared/types";
+import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { assertGroupMember } from "@/lib/privacy";
 
 /**
- * Public limited endpoint: returns ONLY group name, description, and inviter's first name.
- * Never exposes phone numbers, emails, addresses, or member lists.
+ * Public limited endpoint: returns ONLY group name, description, inviter's first name,
+ * and invitee's first name (if provided). Never exposes phone numbers, emails, addresses,
+ * or member lists. If the caller is authenticated, indicates whether they are already a member.
  */
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ token: string }> }
 ) {
   const { token } = await context.params;
@@ -18,6 +21,8 @@ export async function GET(
       `
       SELECT
         i.token,
+        i.group_id,
+        i.target_name,
         i.status,
         i.expires_at,
         g.name AS group_name,
@@ -32,6 +37,8 @@ export async function GET(
     .get(token) as
     | {
         token: string;
+        group_id: string;
+        target_name: string | null;
         status: InvitationStatus;
         expires_at: string;
         group_name: string;
@@ -46,12 +53,19 @@ export async function GET(
 
   const isExpired = new Date(row.expires_at).getTime() < Date.now() || row.status === "expired";
   const inviterFirstName = row.inviter_name.trim().split(/\s+/)[0] || "Un contacto";
+  const targetFirstName = row.target_name?.trim() || null;
+
+  const user = await getSessionUser(request);
+  const alreadyMember = user ? Boolean(assertGroupMember(row.group_id, user.id)) : false;
 
   const payload: InvitationPublicDTO = {
     token: row.token,
     groupName: row.group_name,
     groupDescription: row.group_description,
     inviterFirstName,
+    targetFirstName,
+    alreadyMember,
+    groupId: alreadyMember ? row.group_id : undefined,
     status: isExpired && row.status === "pending" ? "expired" : row.status,
     isExpired,
   };

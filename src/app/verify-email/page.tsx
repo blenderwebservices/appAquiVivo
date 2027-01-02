@@ -34,17 +34,30 @@ function VerifyEmailContent() {
           setMessage(data.error || "No se pudo confirmar tu correo.");
           return;
         }
-        const target = inviteToken
-          ? `/invite/${encodeURIComponent(inviteToken)}`
-          : data.firstGroupId
-            ? `/onboarding/privacy?groupId=${encodeURIComponent(data.firstGroupId)}`
-            : "/";
+
+        let target = data.firstGroupId
+          ? `/onboarding/privacy?groupId=${encodeURIComponent(data.firstGroupId)}`
+          : "/";
+
+        if (inviteToken) {
+          const acceptRes = await fetch(
+            `/api/v1/invitations/${encodeURIComponent(inviteToken)}/accept`,
+            { method: "POST" }
+          );
+          if (acceptRes.ok) {
+            const acceptData = await acceptRes.json();
+            target = acceptData.redirectTo || `/invite/${encodeURIComponent(inviteToken)}`;
+          } else {
+            target = `/invite/${encodeURIComponent(inviteToken)}`;
+          }
+        }
+
         setNextUrl(target);
         setStatus("success");
         setMessage("¡Tu correo ha sido confirmado! Tu cuenta ya está activa.");
         setTimeout(() => {
           router.push(target);
-        }, 1800);
+        }, 1500);
       })
       .catch(() => {
         setStatus("error");

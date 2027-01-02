@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, HeartHandshake, ShieldCheck, Lock, EyeOff, Handshake } from "lucide-react";
+import { ArrowLeft, HeartHandshake, ShieldCheck, Lock, EyeOff, Handshake, Mail, UserCheck } from "lucide-react";
 
 export default function PrivacyPage() {
   return (
-    <div className="flex min-h-dvh flex-col bg-[#FAF8F5]">
+    <div className="min-h-dvh bg-[#FAF8F5]">
       <header className="border-b border-stone-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-4 md:px-8">
           <Link href="/" className="flex items-center gap-2.5">
@@ -21,7 +21,7 @@ export default function PrivacyPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 px-4 py-10 md:px-8">
+      <main className="mx-auto max-w-4xl space-y-6 px-4 py-10 md:px-8">
         <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs sm:p-8">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
             <ShieldCheck className="h-3.5 w-3.5" /> Aviso de Privacidad y Principios Zero-Trust
@@ -34,6 +34,28 @@ export default function PrivacyPage() {
             siquiera miembros de tu mismo grupo— puede ver tu teléfono, correo o domicilio a menos
             que los habilites explícitamente.
           </p>
+
+          {/* Responsable y Contacto Directo */}
+          <div className="mt-6 rounded-2xl border border-teal-200/80 bg-teal-50/60 p-4 sm:p-5">
+            <div className="flex items-start gap-3">
+              <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
+              <div className="space-y-1 text-xs leading-relaxed text-teal-950">
+                <p className="text-sm font-bold">Responsable del tratamiento de datos personales</p>
+                <p>
+                  <strong>Responsable:</strong> Francisco Gomez de S.F.S.
+                </p>
+                <p className="flex flex-wrap items-center gap-1.5">
+                  <strong>Contacto directo:</strong>
+                  <a
+                    href="mailto:contacto@solutions-factory-studio.app"
+                    className="inline-flex items-center gap-1 font-semibold text-teal-800 underline hover:text-teal-950"
+                  >
+                    <Mail className="h-3.5 w-3.5" /> contacto@solutions-factory-studio.app
+                  </a>
+                </p>
+              </div>
+            </div>
+          </div>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             <div className="rounded-2xl border border-stone-200/80 bg-stone-50/70 p-4">
@@ -82,36 +104,58 @@ export default function PrivacyPage() {
             </div>
           </div>
 
+          {/* Derechos ARCO */}
           <section className="mt-8 space-y-3 border-t border-stone-200 pt-6 text-xs leading-relaxed text-stone-600">
-            <h2 className="text-sm font-bold text-stone-900">Uso de datos y eliminación</h2>
+            <h2 className="text-base font-bold text-stone-900">
+              Derechos ARCO (Acceso, Rectificación, Cancelación y Oposición)
+            </h2>
             <p>
-              Los datos que registras (nombre, correo, grupo y preferencias de visibilidad) se
-              utilizan exclusivamente para operar tu espacio privado de coordinación. No vendemos ni
-              compartimos información con terceros, ni mostramos publicidad.
+              Como titular de tus datos personales, tienes derecho en todo momento a ejercer tus
+              derechos ARCO sobre la información que registras en CercaDeTi:
             </p>
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li>
+                <strong>Acceso:</strong> consultar qué datos personales tuyos están almacenados y qué
+                integrantes de tus grupos tienen permiso de verlos.
+              </li>
+              <li>
+                <strong>Rectificación:</strong> corregir o actualizar tu nombre, teléfono, correo,
+                domicilio o notas de emergencia desde <strong>Configurar mi privacidad</strong>.
+              </li>
+              <li>
+                <strong>Cancelación:</strong> solicitar la eliminación permanente de tu cuenta,
+                perfil de contacto, mensajes y fotografías almacenadas en el servidor.
+              </li>
+              <li>
+                <strong>Oposición:</strong> revocar de inmediato el permiso de visualización a
+                cualquier integrante o apagar el switch maestro de compartición en cualquier momento.
+              </li>
+            </ul>
+            <p className="pt-1">
+              Para ejercer cualquiera de estos derechos de forma directa (incluida la baja total de
+              tu cuenta), envía un correo a{" "}
+              <a
+                href="mailto:contacto@solutions-factory-studio.app"
+                className="font-semibold text-teal-700 underline"
+              >
+                contacto@solutions-factory-studio.app
+              </a>{" "}
+              indicando el correo electrónico asociado a tu cuenta y el derecho que deseas ejercer.
+              Atenderemos tu solicitud en un plazo máximo de 15 días hábiles.
+            </p>
+          </section>
+
+          <section className="mt-6 space-y-2 border-t border-stone-200 pt-6 text-xs leading-relaxed text-stone-600">
+            <h2 className="text-sm font-bold text-stone-900">Finalidad del tratamiento</h2>
             <p>
-              Puedes modificar o desactivar en cualquier momento qué información compartes desde{" "}
-              <strong>Configurar mi privacidad</strong> dentro de tu grupo.
+              Los datos que registras (nombre, correo, grupo, preferencias de visibilidad y
+              fotografías) se utilizan exclusivamente para operar tu espacio privado de
+              coordinación. No vendemos ni compartimos información con terceros, ni mostramos
+              publicidad.
             </p>
           </section>
         </div>
       </main>
-
-      <footer className="border-t border-stone-200/80 bg-white/80">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-stone-500 md:px-8">
-          <p>
-            <strong className="font-semibold text-stone-700">CercaDeTi</strong> · Cuidado mutuo privado.
-          </p>
-          <div className="flex items-center gap-4">
-            <Link href="/terms" className="font-semibold text-teal-700 hover:underline">
-              Términos y Condiciones
-            </Link>
-            <Link href="/privacy" className="font-semibold text-teal-700 hover:underline">
-              Política de Privacidad
-            </Link>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

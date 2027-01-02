@@ -107,9 +107,9 @@ export default function InviteLandingPage({
 
   const handleRegisterAndAccept = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
-    if (authMode === "register" && password && password.length < 8) {
-      showToast("Si ingresas contraseña, debe tener al menos 8 caracteres.", "error");
+    if (!email.trim() || !password) return;
+    if (authMode === "register" && password.length < 8) {
+      showToast("La contraseña debe tener al menos 8 caracteres.", "error");
       return;
     }
     setSubmitting(true);
@@ -122,7 +122,7 @@ export default function InviteLandingPage({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: email.trim(),
-            password: password || null,
+            password,
             displayName: displayName.trim(),
             phone: phone.trim() || undefined,
             inviteToken: token,
@@ -226,10 +226,14 @@ export default function InviteLandingPage({
           <div className="mt-6 space-y-6">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
-                Invitación privada de {invitation.inviterFirstName}
+                {invitation.targetFirstName
+                  ? `Invitación privada para ${invitation.targetFirstName} · de ${invitation.inviterFirstName}`
+                  : `Invitación privada de ${invitation.inviterFirstName}`}
               </span>
               <h1 className="mt-3 text-2xl font-bold tracking-tight text-stone-900">
-                Te invitaron a unirte a &ldquo;{invitation.groupName}&rdquo;
+                {invitation.targetFirstName
+                  ? `${invitation.targetFirstName}, te invitaron a unirte a "${invitation.groupName}"`
+                  : `Te invitaron a unirte a "${invitation.groupName}"`}
               </h1>
               {invitation.groupDescription ? (
                 <p className="mt-2 text-sm text-stone-600">{invitation.groupDescription}</p>
@@ -259,21 +263,54 @@ export default function InviteLandingPage({
             </div>
 
             {currentUser ? (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-700">
-                  <CheckCircle2 className="h-4 w-4 text-teal-700" />
-                  Sesión activa como <strong>{currentUser.display_name}</strong> ({currentUser.email})
+              invitation.alreadyMember && invitation.groupId ? (
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-950">
+                    <p className="font-bold">
+                      Ya eres miembro de &ldquo;{invitation.groupName}&rdquo;
+                    </p>
+                    <p className="mt-1">
+                      Iniciaste sesión como <strong>{currentUser.display_name}</strong> (
+                      {currentUser.email}). No necesitas aceptar esta invitación de nuevo.
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Link
+                      href={`/groups/${invitation.groupId}/directory`}
+                      className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-800"
+                    >
+                      Ir al directorio del grupo
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await fetch("/api/v1/auth/logout", { method: "POST" });
+                        window.location.reload();
+                      }}
+                      className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                    >
+                      Entrar con otra cuenta
+                    </button>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void acceptInvite()}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
-                >
-                  {submitting ? "Uniéndote..." : "Aceptar invitación y configurar mi privacidad"}
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-700">
+                    <CheckCircle2 className="h-4 w-4 text-teal-700" />
+                    Sesión activa como <strong>{currentUser.display_name}</strong> ({currentUser.email})
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void acceptInvite()}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                  >
+                    {submitting ? "Uniéndote..." : "Aceptar invitación y configurar mi privacidad"}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )
             ) : pendingVerifyEmail ? (
               <div className="space-y-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
                 <p className="text-sm font-bold text-teal-900">Confirma tu correo para unirte</p>
@@ -374,16 +411,17 @@ export default function InviteLandingPage({
                   </div>
                   <div>
                     <label htmlFor="invite-password" className="block text-xs font-medium text-stone-700">
-                      Contraseña (opcional por ahora)
+                      Contraseña
                     </label>
                     <input
                       id="invite-password"
                       type="password"
-                      minLength={authMode === "register" && password ? 8 : undefined}
+                      required
+                      minLength={authMode === "register" ? 8 : 1}
                       autoComplete={authMode === "register" ? "new-password" : "current-password"}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder={authMode === "register" ? "Mínimo 8 caracteres (o dejar vacío)" : "Tu contraseña (o vacío si aún no tienes)"}
+                      placeholder={authMode === "register" ? "Mínimo 8 caracteres" : "Tu contraseña"}
                       className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
                     />
                   </div>

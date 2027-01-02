@@ -202,7 +202,9 @@ export default function InvitesPage({
                   <p className="text-xs text-stone-500">
                     {inv.targetPhone} · Invitado por {inv.invitedByName}
                   </p>
-                  <p className="truncate font-mono text-[11px] text-stone-400">{inv.inviteUrl}</p>
+                  {inv.status === "pending" && inv.inviteUrl ? (
+                    <p className="truncate font-mono text-[11px] text-stone-400">{inv.inviteUrl}</p>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
