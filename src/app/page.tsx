@@ -33,8 +33,8 @@ interface MeResponse {
 }
 
 const DEMO_HINTS: Record<string, string> = {
-  usr_elena: "Admin · Comparte todo · 1 acuerdo por aprobar · Subió foto oculta a Carlos",
-  usr_carlos: "Bloqueado en foto sorpresa · 1 acuerdo pendiente de su voto",
+  usr_elena: "Admin · Comparte todo · Subió foto oculta a Carlos",
+  usr_carlos: "Bloqueado en foto sorpresa · Participa en acuerdos y directorio parcial",
   usr_sofia: "Permisos parciales · Bloqueó a Mateo en 1 foto",
   usr_mateo: "Privacidad desactivada · Ve a Carlos y Sofía como «Datos privados»",
   usr_carmen: "Comparte notas médicas de emergencia con toda la familia",
@@ -612,7 +612,8 @@ export default function HomePage() {
             </div>
           ) : null}
 
-          {/* Primary Funnel: Register / Login / Forgot Password */}
+          {/* Primary Funnel: Register / Login / Forgot Password (hidden during active demo session) */}
+          {!isDemoSession ? (
           <div id="empezar" className="rounded-3xl border border-teal-200/90 bg-white p-5 shadow-md sm:p-6">
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1">
               <button
@@ -841,12 +842,15 @@ export default function HomePage() {
               </>
             )}
           </div>
+          ) : null}
 
           {/* Isolated Fictional Demo Switcher */}
           <div id="demo" className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
             <div className="flex items-center gap-2 text-teal-800">
               <Sparkles className="h-4 w-4 shrink-0" />
-              <h2 className="text-sm font-bold">Demo interactiva (personajes ficticios)</h2>
+              <h2 className="text-sm font-bold">
+                {isDemoSession ? "Cambiar personaje demo (datos ficticios)" : "Demo interactiva (personajes ficticios)"}
+              </h2>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-stone-600">
               Explora el grupo de ejemplo <strong>Familia Morales y Cercanos</strong> sin crear
@@ -876,17 +880,6 @@ export default function HomePage() {
                 );
               })}
             </div>
-
-            <div className="mt-4 rounded-xl bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
-              También puedes probar el flujo de invitación de WhatsApp:{" "}
-              <button
-                type="button"
-                onClick={() => router.push("/invite/familia-morales-lucia-demo")}
-                className="break-all text-left font-semibold underline hover:text-amber-950"
-              >
-                /invite/familia-morales-lucia-demo
-              </button>
-            </div>
           </div>
           </>
           )}
@@ -906,12 +899,6 @@ export default function HomePage() {
             </Link>
             <Link href="/privacy" className="font-semibold text-teal-700 hover:underline">
               Política de Privacidad
-            </Link>
-            <Link
-              href="/invite/familia-morales-lucia-demo"
-              className="hover:text-stone-800 hover:underline"
-            >
-              Demo invitación WhatsApp
             </Link>
           </div>
         </div>

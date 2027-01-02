@@ -76,7 +76,7 @@ export async function GET(
       invitedBy: row.invited_by,
       invitedByName: row.invited_by_name,
       targetName: row.target_name,
-      targetPhone: isPending ? row.target_phone : maskPhone(row.target_phone),
+      targetPhone: maskPhone(row.target_phone),
       token: isPending ? row.token : "",
       status: effectiveStatus,
       expiresAt: row.expires_at,

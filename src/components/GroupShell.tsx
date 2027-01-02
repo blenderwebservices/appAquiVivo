@@ -349,6 +349,21 @@ export function GroupShell({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
+        {session?.user?.auth_provider_id?.startsWith("demo:") ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-950">
+            <span>
+              <strong>Modo Demo:</strong> Estás navegando con personajes y datos{" "}
+              <strong>100% ficticios</strong> ({session.user.display_name}).
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              Salir de demo
+            </button>
+          </div>
+        ) : null}
         {session?.impersonatedBy ? (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100 px-4 py-2 text-xs text-amber-950">
             <span>

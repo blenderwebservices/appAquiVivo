@@ -232,6 +232,24 @@ function PrivacyOnboardingContent() {
   return (
     <div className="min-h-dvh bg-[#FAF8F5] px-4 py-8 md:py-12">
       <div className="mx-auto max-w-3xl">
+        {isDemoUser ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+            <span>
+              <strong>Modo Demo:</strong> Datos <strong>100% ficticios</strong> de ejemplo.
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch("/api/v1/auth/logout", { method: "POST" });
+                router.push("/");
+              }}
+              className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              Salir de demo
+            </button>
+          </div>
+        ) : null}
+
         <div className="mb-6 flex items-center justify-between gap-4">
           <Link
             href={groupId ? `/groups/${groupId}/directory` : "/"}
@@ -240,12 +258,12 @@ function PrivacyOnboardingContent() {
             <ArrowLeft className="h-4 w-4" /> Volver al directorio
           </Link>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
-            <ShieldCheck className="h-4 w-4" /> Paso {step} de 2
+            <ShieldCheck className="h-4 w-4" /> Configuración de privacidad
           </span>
         </div>
 
         <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-          {/* Progress header */}
+          {/* Section tabs */}
           <div className="mb-6 grid grid-cols-2 gap-3">
             <button
               type="button"
@@ -256,9 +274,9 @@ function PrivacyOnboardingContent() {
                   : "border-stone-200 bg-stone-50/50 hover:bg-stone-50"
               }`}
             >
-              <p className="text-xs font-bold text-teal-800">Paso 1</p>
+              <p className="text-xs font-bold text-teal-800">Datos de contacto</p>
               <p className="mt-0.5 text-sm font-semibold text-stone-900">
-                Tus datos y switch maestro
+                Tu perfil y visibilidad general
               </p>
             </button>
             <button
@@ -270,7 +288,7 @@ function PrivacyOnboardingContent() {
                   : "border-stone-200 bg-stone-50/50 hover:bg-stone-50"
               }`}
             >
-              <p className="text-xs font-bold text-teal-800">Paso 2</p>
+              <p className="text-xs font-bold text-teal-800">Permisos por integrante</p>
               <p className="mt-0.5 text-sm font-semibold text-stone-900">
                 Quién puede ver tus datos
               </p>

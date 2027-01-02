@@ -425,6 +425,9 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
     expect(acceptedInv?.inviteUrl).toBe("");
     expect(acceptedInv?.token).toBe("");
 
+    const pendingDemoInv = listData.invitations.find((i) => i.status === "pending");
+    expect(pendingDemoInv?.targetPhone.startsWith("••••")).toBe(true);
+
     // 3. Viewing Lucia's pending invite while logged in as Carlos reports targetFirstName & alreadyMember=true
     const carlosToken = signJwt("usr_carlos", "carlos@cercadeti.app");
     const pubRes = await getPublicInvite(
