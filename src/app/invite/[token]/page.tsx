@@ -336,6 +336,37 @@ export default function InviteLandingPage({
                   </button>
                 </div>
               )
+            ) : invitation.isDemoInvite ? (
+              <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+                <p className="text-xs leading-relaxed text-amber-950">
+                  Esta es una <strong>vista previa de invitación de demostración</strong>. Por
+                  seguridad, las cuentas reales no se vinculan al grupo demo mediante este enlace
+                  público.
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch("/api/v1/auth/demo-switch", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ userId: "usr_elena" }),
+                      });
+                      router.push("/groups/grp_familia/invites");
+                    }}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-amber-700"
+                  >
+                    Explorar como Elena (Demo)
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                  <Link
+                    href="/#empezar"
+                    className="flex flex-1 items-center justify-center rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-semibold text-stone-800 hover:bg-stone-50"
+                  >
+                    Crear mi propio grupo real
+                  </Link>
+                </div>
+              </div>
             ) : pendingVerifyEmail ? (
               <div className="space-y-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
                 <p className="text-sm font-bold text-teal-900">Confirma tu correo para unirte</p>

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { ArrowLeft, HeartHandshake, ShieldCheck, Lock, EyeOff, Handshake, Mail, UserCheck } from "lucide-react";
+import { DemoBanner } from "@/components/DemoBanner";
 
 export default function PrivacyPage() {
   return (
     <div className="min-h-dvh bg-[#FAF8F5]">
+      <DemoBanner />
       <header className="border-b border-stone-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-4 md:px-8">
           <Link href="/" className="flex items-center gap-2.5">

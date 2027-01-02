@@ -261,7 +261,7 @@ export function GroupShell({
 
           <div className="space-y-2 pt-4">
             <Link
-              href={`/onboarding/privacy?groupId=${groupId}`}
+              href={`/settings/privacy?groupId=${groupId}`}
               className="flex items-center gap-2.5 rounded-xl border border-teal-200 bg-teal-50/60 px-3.5 py-2.5 text-sm font-semibold text-teal-800 transition hover:bg-teal-100/80"
             >
               <ShieldCheck className="h-5 w-5 text-teal-700" />
@@ -439,7 +439,7 @@ export function GroupShell({
               <Plus className="h-4 w-4" />
             </button>
             <Link
-              href={`/onboarding/privacy?groupId=${groupId}`}
+              href={`/settings/privacy?groupId=${groupId}`}
               aria-label="Configurar mi privacidad"
               className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-teal-50 text-teal-700"
             >

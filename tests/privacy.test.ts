@@ -457,4 +457,38 @@ describe("CercaDeTi Zero-Trust Privacy & Consensus Engine", () => {
     expect(seedPhoto.storage_path).toBe("seed-cena-dominical.jpg");
     expect(seedPhoto.mime_type).toBe("image/jpeg");
   });
+
+  it("initializes newly registered users as private by default (is_sharing_enabled = 0, zero visibility rules)", async () => {
+    const { POST: registerPost } = await import("@/app/api/v1/auth/register/route");
+
+    const regRes = await registerPost(
+      new NextRequest("http://localhost:3000/api/v1/auth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          displayName: "Nueva Integrante",
+          email: "nueva@ejemplo.mx",
+          password: "PasswordSegura2026!",
+          groupName: "Mi Grupo Privado",
+        }),
+      })
+    );
+    expect(regRes.status).toBe(201);
+
+    const db = getDb();
+    const newUser = db
+      .prepare("SELECT id, email_verified FROM users WHERE email = 'nueva@ejemplo.mx'")
+      .get() as { id: string; email_verified: number };
+    expect(newUser.email_verified).toBe(0);
+
+    const profile = db
+      .prepare("SELECT is_sharing_enabled FROM contact_profiles WHERE user_id = ?")
+      .get(newUser.id) as { is_sharing_enabled: number };
+    expect(profile.is_sharing_enabled).toBe(0);
+
+    const visCount = db
+      .prepare("SELECT COUNT(*) as c FROM contact_visibility WHERE owner_user_id = ?")
+      .get(newUser.id) as { c: number };
+    expect(visCount.c).toBe(0);
+  });
 });

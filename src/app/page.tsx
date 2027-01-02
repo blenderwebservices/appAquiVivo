@@ -844,12 +844,13 @@ export default function HomePage() {
           </div>
           ) : null}
 
-          {/* Isolated Fictional Demo Switcher */}
+          {/* Isolated Fictional Demo Switcher (only shown when not logged in) */}
+          {!isDemoSession ? (
           <div id="demo" className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
             <div className="flex items-center gap-2 text-teal-800">
               <Sparkles className="h-4 w-4 shrink-0" />
               <h2 className="text-sm font-bold">
-                {isDemoSession ? "Cambiar personaje demo (datos ficticios)" : "Demo interactiva (personajes ficticios)"}
+                Demo interactiva (personajes ficticios)
               </h2>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-stone-600">
@@ -881,6 +882,7 @@ export default function HomePage() {
               })}
             </div>
           </div>
+          ) : null}
           </>
           )}
           </section>
