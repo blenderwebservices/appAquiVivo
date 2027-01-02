@@ -229,7 +229,7 @@ export function GroupShell({
             >
               {session?.groups.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name}
+                  {g.name} ({g.member_count ?? 1})
                 </option>
               ))}
             </select>
@@ -405,7 +405,7 @@ export function GroupShell({
                   >
                     {session.groups.map((g) => (
                       <option key={g.id} value={g.id}>
-                        {g.name}
+                        {g.name} ({g.member_count ?? 1})
                       </option>
                     ))}
                   </select>

@@ -1,0 +1,3 @@
+Sigue, y ojo con esto:
+Integrantes inconsistentes en tu cuenta real: al entrar, el directorio mostró a varios integrantes; al volver de privacidad y en recargas posteriores, incluso esperando más de 8-10 segundos, directorio y “Participantes” de Mensajes mostraron solo a ti, mientras Permisos sí listaba a los demás. En demo el directorio pasó de 4 a 5 integrantes entre entradas. Ya no es solo un distintivo transitorio: en real se mantuvo el resto de la pasada.
+“Privado por defecto” convive con interruptores principales activados en tu cuenta, sin aviso explicativo como el de la demo.

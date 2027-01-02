@@ -362,7 +362,7 @@ function PrivacyOnboardingContent({
                     {isSharingEnabled
                       ? isDemoUser
                         ? "Estado demo: activado de ejemplo (en cuentas nuevas inicia apagado)."
-                        : "Tu elección actual: activado para las personas que autorices abajo."
+                        : "Tu elección actual: activado (al crear la cuenta inició apagado por defecto)."
                       : "Privado por defecto (apagado): nadie puede ver tus datos."}
                   </p>
                 </div>
